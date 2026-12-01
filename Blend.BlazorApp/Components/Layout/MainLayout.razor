@@ -85,7 +85,7 @@
                     <div class="working-company-display">
                         <span>WORKING COMPANY</span>
                         <strong>@ActiveCompanyName</strong>
-                        <a href="/Account/WorkingCompany">Change</a>
+                        <a href="/Account/WorkingCompany" data-account-popup="Working company">Change</a>
                     </div>
                 }
                 @if (Modules.Count > 0)
@@ -102,8 +102,8 @@
                             </summary>
                             <div class="profile-menu__dropdown">
                                 <div class="profile-menu__identity"><small>Signed in as</small><strong>@authState.User.Identity?.Name</strong></div>
-                                <a href="/Account/WorkingCompany">Working company</a>
-                                <a href="/Account/ChangePassword">Change password</a>
+                                <a href="/Account/WorkingCompany" data-account-popup="Working company">Working company</a>
+                                <a href="/Account/ChangePassword" data-account-popup="Change password">Change password</a>
                                 <span class="profile-menu__disabled" aria-disabled="true">Profile picture <small>Coming later</small></span>
                                 <button type="button" data-profile-signout onclick="document.getElementById('logout-confirmation').showModal()">Sign out</button>
                             </div>

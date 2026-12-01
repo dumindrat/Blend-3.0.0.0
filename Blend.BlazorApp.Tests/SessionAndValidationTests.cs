@@ -39,6 +39,22 @@ public sealed class SessionAndValidationTests
     }
 
     [TestMethod]
+    public async Task InvalidPasswordSubmissionKeepsPopupAndErrors()
+    {
+        var page = new ChangePasswordModel(null!, null!)
+        {
+            Modal = true,
+            PageContext = new PageContext { HttpContext = new DefaultHttpContext() }
+        };
+        page.ModelState.AddModelError("Input.NewPassword", "Password is too short.");
+        var result = await page.OnPostAsync();
+        Assert.IsInstanceOfType<PageResult>(result);
+        Assert.IsTrue(page.Modal);
+        Assert.IsFalse(page.ModelState.IsValid);
+        Assert.AreEqual("Password is too short.", page.ModelState["Input.NewPassword"]!.Errors.Single().ErrorMessage);
+    }
+
+    [TestMethod]
     public async Task CompanyUpdatePersistsSupportedDateFormatAndRejectsUnsupportedFormat()
     {
         var factory = new TestDatabaseFactory();

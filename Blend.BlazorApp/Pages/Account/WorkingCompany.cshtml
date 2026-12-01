@@ -1,9 +1,9 @@
 @page
 @model Blend.BlazorApp.Pages.Account.WorkingCompanyModel
 @{
-    Layout = "_Layout";
+    Layout = Model.Modal ? "_AccountPopupLayout" : "_Layout";
 }
-<main class="content-area">
+<main class="@(Model.Modal ? "account-popup__content" : "content-area")">
     <section class="panel working-company-page">
         <div class="panel-kicker">ACCOUNT</div>
         <h1>Working company</h1>
@@ -20,6 +20,7 @@
         else
         {
             <form method="post" class="working-company-form">
+                <input type="hidden" asp-for="Modal" />
                 @foreach (var company in Model.Companies)
                 {
                     var isSelected = Model.SelectedCompanyId == company.Id;
@@ -36,6 +37,7 @@
                     </label>
                 }
                 <div class="modal-actions working-company-actions">
+                    @if (Model.Modal) { <button class="button button-quiet" type="button" data-account-popup-cancel>Cancel</button> }
                     <button class="button button-primary" type="submit" disabled="@(Model.Companies.All(company => !company.IsAvailable))">Set working company</button>
                 </div>
             </form>

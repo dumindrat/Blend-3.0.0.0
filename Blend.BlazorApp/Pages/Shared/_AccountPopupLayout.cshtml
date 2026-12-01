@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Account settings</title>
+    <link rel="stylesheet" href="~/app.css" />
+    <link rel="stylesheet" href="~/workspace.css" />
+</head>
+<body class="account-popup-content" data-account-popup-completed="@(ViewData["AccountPopupCompleted"] is true ? "true" : "false")">
+    @RenderBody()
+    <script src="~/account-popup.js"></script>
+</body>
+</html>

@@ -24,8 +24,8 @@ public sealed class MainLayoutTests
         Assert.IsFalse(profile.HasAttribute("open"));
         Assert.AreEqual("User profile menu", profile.QuerySelector("summary")!.GetAttribute("aria-label"));
         Assert.AreEqual("test-user", profile.QuerySelector(".profile-menu__identity strong")!.TextContent);
-        Assert.IsNotNull(profile.QuerySelector("a[href='/Account/WorkingCompany']"));
-        Assert.IsNotNull(profile.QuerySelector("a[href='/Account/ChangePassword']"));
+        Assert.AreEqual("Working company", profile.QuerySelector("a[href='/Account/WorkingCompany']")!.GetAttribute("data-account-popup"));
+        Assert.AreEqual("Change password", profile.QuerySelector("a[href='/Account/ChangePassword']")!.GetAttribute("data-account-popup"));
         Assert.AreEqual("true", profile.QuerySelector(".profile-menu__disabled")!.GetAttribute("aria-disabled"));
         Assert.IsNotNull(profile.QuerySelector("button[data-profile-signout]"));
         Assert.IsNotNull(layout.Find("#logout-confirmation form[method='post'][action='/Account/Logout']"));

@@ -33,12 +33,23 @@ public sealed class WorkingCompanyModel : PageModel
     [BindProperty(SupportsGet = true)]
     public bool Changed { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public bool Modal { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public bool Completed { get; set; }
+
     [BindProperty]
     [Required]
     public Guid? SelectedCompanyId { get; set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
+        if (Modal && Completed)
+        {
+            ViewData["AccountPopupCompleted"] = true;
+            return Page();
+        }
         SuccessMessage = Changed ? "Working company updated." : null;
         await LoadCompaniesAsync();
         return Page();
@@ -95,7 +106,7 @@ public sealed class WorkingCompanyModel : PageModel
             principal,
             new AuthenticationProperties { IsPersistent = false });
 
-        return LocalRedirect("/");
+        return LocalRedirect(Modal ? "/Account/WorkingCompany?modal=true&completed=true" : "/");
     }
 
     private async Task LoadCompaniesAsync()

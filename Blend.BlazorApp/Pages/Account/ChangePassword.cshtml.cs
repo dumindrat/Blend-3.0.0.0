@@ -22,6 +22,12 @@ public sealed class ChangePasswordModel : PageModel
     [BindProperty]
     public ChangePasswordInput Input { get; set; } = new();
 
+    [BindProperty(SupportsGet = true)]
+    public bool Modal { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public bool Completed { get; set; }
+
     public async Task<IActionResult> OnGetAsync()
     {
         if (await _userManager.GetUserAsync(User) is null)
@@ -29,6 +35,7 @@ public sealed class ChangePasswordModel : PageModel
             return Challenge();
         }
 
+        if (Modal && Completed) ViewData["AccountPopupCompleted"] = true;
         return Page();
     }
 
@@ -69,7 +76,7 @@ public sealed class ChangePasswordModel : PageModel
         }
 
         await _signInManager.RefreshSignInAsync(user);
-        return LocalRedirect("/");
+        return LocalRedirect(Modal ? "/Account/ChangePassword?modal=true&completed=true" : "/");
     }
 
     public sealed class ChangePasswordInput
