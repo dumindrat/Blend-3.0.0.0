@@ -1,0 +1,182 @@
+using System.Collections;
+using System.Data;
+using System.Diagnostics.CodeAnalysis;
+using Blend.DataService.BlendCreation;
+using Blend.DataService.Mapping;
+
+namespace Blend.DataService.Tests.BlendCreation;
+
+[TestClass]
+public sealed class BlendCreationTransactionTests
+{
+    [TestMethod]
+    public void CreateAndDeleteCommitAllRequiredWrites()
+    {
+        var connection = new FakeConnection();
+        var service = Service(connection);
+        var number = service.CreateBlend(new BlendRecord { CompanyId = 2, Contract = 3, Standard = 4, User = "user", DateOfCompletion = "2026-01-01", IsAutoDocNo = true }, doc => $"{doc.DocNo:D4}{doc.Prefix}");
+        Assert.AreEqual("0042B", number);
+        Assert.IsTrue(connection.Transaction!.Committed);
+        CollectionAssert.AreEqual(new[] { "trn_BlendInsert", "trn_DocumentNoGenerate", "trn_BlendCategorizeInsert", "trn_TeaStockInsert" }, connection.Commands);
+        Assert.AreEqual(42, connection.Arguments[2]["BlendId"]);
+        Assert.AreEqual("0042B Blend Balance", connection.Arguments[3]["stkItemName"]);
+        Assert.AreEqual(2, connection.Arguments[1]["CompanyId"]);
+        var deletion = new FakeConnection();
+        Service(deletion).DeleteBlend(42);
+        Assert.IsTrue(deletion.Transaction!.Committed);
+        CollectionAssert.AreEqual(new[] { "trn_BlendCategorizeDelete", "trn_BlendDelete", "trn_TeaStockDelete" }, deletion.Commands);
+    }
+
+    [TestMethod]
+    public void FailedStockWriteRollsBackCreation()
+    {
+        var connection = new FakeConnection { FailCommand = "trn_TeaStockInsert" };
+        Assert.ThrowsExactly<InvalidOperationException>(() => Service(connection).CreateBlend(new BlendRecord { BlendNo = "MANUAL", CompanyId = 2 }, _ => "unused"));
+        Assert.IsTrue(connection.Transaction!.RolledBack);
+        Assert.IsFalse(connection.Transaction.Committed);
+        Assert.IsTrue(connection.Commands.Contains("trn_DocumentNoGenerate"));
+    }
+
+    [TestMethod]
+    public void AddAndRemoveUseOppositeQuantityAndLogTypes()
+    {
+        var item = Item();
+        var add = new FakeConnection();
+        Service(add).AddItem(item);
+        Assert.IsTrue(add.Transaction!.Committed);
+        CollectionAssert.AreEqual(new[] { "trn_BlendItemAdd", "trn_TeaStockRemove", "trn_BlendCategorizeUpdateLineQty", "trn_TeaStockUpdateByStockIdAndType", "trn_BlendLogInsert", "trn_BlendAdditionDeletion" }, add.Commands);
+        Assert.AreEqual(20L, add.Arguments[0]["StockItemId"]);
+        Assert.AreEqual(8m, add.Arguments[2]["BLineQty"]);
+        Assert.AreEqual(1, add.Arguments[5]["TransType"]);
+        var remove = new FakeConnection();
+        item.Packs = 99; item.BlendQty = 100; item.ItemName = "displayed name";
+        Service(remove).RemoveItem(item);
+        Assert.IsTrue(remove.Transaction!.Committed);
+        Assert.AreEqual("trn_BlendItemRemove", remove.Commands[0]);
+        Assert.AreEqual("trn_TeaStockUpdate", remove.Commands[1]);
+        Assert.AreEqual(2m, remove.Arguments[1]["stkPacks"]);
+        Assert.AreEqual(8m, remove.Arguments[1]["stkQty"]);
+        Assert.AreEqual("stored name", remove.Arguments[4]["ItemName"]);
+        Assert.AreEqual(-8m, remove.Arguments[2]["BLineQty"]);
+        Assert.AreEqual(-1, remove.Arguments[5]["TransType"]);
+    }
+
+    [TestMethod]
+    public void FailureOrChangedDetailRollsBackAndInvalidItemsNeverOpenConnection()
+    {
+        var failed = new FakeConnection { FailCommand = "trn_BlendAdditionDeletion" };
+        Assert.ThrowsExactly<InvalidOperationException>(() => Service(failed).AddItem(Item()));
+        Assert.IsTrue(failed.Transaction!.RolledBack);
+        var changed = new FakeConnection { DetailExists = false };
+        Assert.ThrowsExactly<InvalidOperationException>(() => Service(changed).RemoveItem(Item()));
+        Assert.IsTrue(changed.Transaction!.RolledBack);
+        Assert.HasCount(0, changed.Commands);
+        var invalid = Item(); invalid.BlendQty = -1;
+        var unused = new FakeConnection();
+        Assert.ThrowsExactly<ArgumentException>(() => Service(unused).AddItem(invalid));
+        Assert.IsNull(unused.Transaction);
+        invalid = Item(); invalid.RowVersion = null;
+        Assert.ThrowsExactly<ArgumentException>(() => Service(unused).RemoveItem(invalid));
+    }
+
+    private static BlendItemRecord Item() => new() { BlendId = 10, BlendDetailId = 11, StockId = 20, StockItemId = 30, ItemName = "BOX", Packs = 2, BlendQty = 8, User = "user", RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] };
+    private static BlendCreationDataService Service(FakeConnection connection) => new(new UnusedMapper(), () => connection);
+    private sealed class UnusedMapper : IStoredProcedureMapper
+    {
+        public T? QuerySingleOrDefault<T>(string procedureName, object? parameters = null) where T : class => throw new NotSupportedException();
+        public IReadOnlyList<T> Query<T>(string procedureName, object? parameters = null) => throw new NotSupportedException();
+        public int Execute(string procedureName, object? parameters = null) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeConnection : IDbConnection
+    {
+        public List<string> Commands { get; } = [];
+        public List<Dictionary<string, object?>> Arguments { get; } = [];
+        public string? FailCommand { get; init; }
+        public bool DetailExists { get; init; } = true;
+        public FakeTransaction? Transaction { get; private set; }
+        [AllowNull] public string ConnectionString { get; set; } = "";
+        public int ConnectionTimeout => 0;
+        public string Database => "test";
+        public ConnectionState State { get; private set; }
+        public IDbTransaction BeginTransaction() => Transaction = new FakeTransaction(this);
+        public IDbTransaction BeginTransaction(IsolationLevel il) => BeginTransaction();
+        public void ChangeDatabase(string databaseName) { }
+        public void Close() => State = ConnectionState.Closed;
+        public IDbCommand CreateCommand() => new FakeCommand(this);
+        public void Open() => State = ConnectionState.Open;
+        public void Dispose() => Close();
+    }
+    private sealed class FakeTransaction(FakeConnection connection) : IDbTransaction
+    {
+        public bool Committed { get; private set; }
+        public bool RolledBack { get; private set; }
+        public IDbConnection Connection => connection;
+        public IsolationLevel IsolationLevel => IsolationLevel.ReadCommitted;
+        public void Commit() => Committed = true;
+        public void Rollback() => RolledBack = true;
+        public void Dispose() { if (!Committed) Rollback(); }
+    }
+    private sealed class FakeCommand(FakeConnection connection) : IDbCommand
+    {
+        [AllowNull] public string CommandText { get; set; } = "";
+        public int CommandTimeout { get; set; }
+        public CommandType CommandType { get; set; }
+        public IDbConnection? Connection { get; set; } = connection;
+        public IDataParameterCollection Parameters { get; } = new FakeParameters();
+        public IDbTransaction? Transaction { get; set; }
+        public UpdateRowSource UpdatedRowSource { get; set; }
+        public void Cancel() { }
+        public IDbDataParameter CreateParameter() => new FakeParameter();
+        public void Dispose() { }
+        public int ExecuteNonQuery()
+        {
+            Assert.AreSame(connection.Transaction, Transaction);
+            connection.Commands.Add(CommandText);
+            connection.Arguments.Add(Parameters.Cast<IDataParameter>().ToDictionary(p => p.ParameterName.TrimStart('@'), p => p.Value, StringComparer.OrdinalIgnoreCase));
+            if (CommandText == connection.FailCommand) throw new InvalidOperationException("Simulated database error.");
+            if (CommandText == "trn_BlendInsert") ((IDbDataParameter)Parameters["lastId"]).Value = 42;
+            return 1;
+        }
+        public IDataReader ExecuteReader() => ExecuteReader(CommandBehavior.Default);
+        public IDataReader ExecuteReader(CommandBehavior behavior)
+        {
+            Assert.AreSame(connection.Transaction, Transaction);
+            var table = new DataTable();
+            if (CommandText.Contains("FROM documentno"))
+            {
+                table.Columns.Add("DocNo", typeof(int)); table.Columns.Add("DocFormat", typeof(string)); table.Columns.Add("Prefix", typeof(string)); table.Columns.Add("CompanyId", typeof(int)); table.Columns.Add("DocType", typeof(int)); table.Rows.Add(42, "0000", "B", 2, 2);
+            }
+            else if (CommandText.Contains("FROM teastock")) { table.Columns.Add("StockItemId", typeof(long)); table.Rows.Add(30L); }
+            else if (CommandText.Contains("FROM blend_detail")) { table.Columns.Add("ItemName", typeof(string)); table.Columns.Add("Packs", typeof(decimal)); table.Columns.Add("Qty", typeof(decimal)); if (connection.DetailExists) table.Rows.Add("stored name", 2m, 8m); }
+            else throw new InvalidOperationException("Unexpected query: " + CommandText);
+            return table.CreateDataReader();
+        }
+        public object? ExecuteScalar() => throw new NotSupportedException();
+        public void Prepare() { }
+    }
+    private sealed class FakeParameters : ArrayList, IDataParameterCollection
+    {
+        public object this[string parameterName] { get => this[IndexOf(parameterName)]!; set => this[IndexOf(parameterName)] = value; }
+        public bool Contains(string parameterName) => IndexOf(parameterName) >= 0;
+        public int IndexOf(string parameterName)
+        {
+            for (var i = 0; i < Count; i++) if (string.Equals(((IDataParameter)this[i]!).ParameterName.TrimStart('@'), parameterName.TrimStart('@'), StringComparison.OrdinalIgnoreCase)) return i;
+            return -1;
+        }
+        public void RemoveAt(string parameterName) => RemoveAt(IndexOf(parameterName));
+    }
+    private sealed class FakeParameter : IDbDataParameter
+    {
+        public DbType DbType { get; set; }
+        public ParameterDirection Direction { get; set; }
+        public bool IsNullable => true;
+        [AllowNull] public string ParameterName { get; set; } = "";
+        [AllowNull] public string SourceColumn { get; set; } = "";
+        public DataRowVersion SourceVersion { get; set; }
+        public object? Value { get; set; }
+        public byte Precision { get; set; }
+        public byte Scale { get; set; }
+        public int Size { get; set; }
+    }
+}
