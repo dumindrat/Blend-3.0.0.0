@@ -20,8 +20,16 @@ public sealed class MainLayoutTests
         authorization.SetAuthorized("test-user");
 
         var layout = context.RenderComponent<MainLayout>();
-
-        Assert.AreEqual("Signed in astest-user", layout.Find(".topbar-user").TextContent.Trim());
+        var profile = layout.Find(".topbar details.profile-menu");
+        Assert.IsFalse(profile.HasAttribute("open"));
+        Assert.AreEqual("User profile menu", profile.QuerySelector("summary")!.GetAttribute("aria-label"));
+        Assert.AreEqual("test-user", profile.QuerySelector(".profile-menu__identity strong")!.TextContent);
+        Assert.IsNotNull(profile.QuerySelector("a[href='/Account/WorkingCompany']"));
+        Assert.IsNotNull(profile.QuerySelector("a[href='/Account/ChangePassword']"));
+        Assert.AreEqual("true", profile.QuerySelector(".profile-menu__disabled")!.GetAttribute("aria-disabled"));
+        Assert.IsNotNull(profile.QuerySelector("button[data-profile-signout]"));
+        Assert.IsNotNull(layout.Find("#logout-confirmation form[method='post'][action='/Account/Logout']"));
+        Assert.AreEqual(0, layout.FindAll(".sidebar a[href='/Account/WorkingCompany'], .sidebar a[href='/Account/ChangePassword']").Count);
     }
 
     [TestMethod]
@@ -33,7 +41,7 @@ public sealed class MainLayoutTests
 
         var layout = context.RenderComponent<MainLayout>();
 
-        Assert.AreEqual(0, layout.FindAll(".topbar-user").Count);
+        Assert.AreEqual(0, layout.FindAll(".profile-menu").Count);
     }
 
     [TestMethod]

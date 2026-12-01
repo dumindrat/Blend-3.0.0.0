@@ -102,13 +102,7 @@
                 <div class="nav-caption">ACCOUNT</div>
                 @if (User.Identity?.IsAuthenticated == true)
                 {
-                    var displayName = User.Identity.Name;
-                    var initials = string.IsNullOrWhiteSpace(displayName) ? "B" : displayName[..1].ToUpperInvariant();
                     <div class="connection-state"><span class="status-dot"></span> Signed in</div>
-                    <div class="sidebar-user"><span class="avatar">@initials</span><span><strong>@displayName</strong><small>@string.Join(", ", User.FindAll(ClaimTypes.Role).Select(claim => claim.Value))</small></span></div>
-                    <a class="nav-link @(currentPath.StartsWith("/Account/WorkingCompany", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Account/WorkingCompany">Working company</a>
-                    <a class="nav-link @(currentPath.StartsWith("/Account/ChangePassword", StringComparison.OrdinalIgnoreCase) ? "active" : null)" href="/Account/ChangePassword">Change password</a>
-                    <button class="nav-link logout-trigger" type="button" onclick="document.getElementById('logout-confirmation').showModal()">Sign out</button>
                 }
                 <div class="sidebar-version">Modern client · .NET 10</div>
             </div>
@@ -135,7 +129,19 @@
                     <span class="live-indicator"></span> Live operations
                     @if (User.Identity?.IsAuthenticated == true)
                     {
-                        <div class="topbar-user"><span>Signed in as</span><strong>@User.Identity.Name</strong></div>
+                        <details class="profile-menu">
+                            <summary class="profile-menu__trigger" aria-label="User profile menu">
+                                <span class="profile-menu__avatar" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg></span>
+                                <strong>@User.Identity.Name</strong><span class="profile-menu__chevron" aria-hidden="true">&#9662;</span>
+                            </summary>
+                            <div class="profile-menu__dropdown">
+                                <div class="profile-menu__identity"><small>Signed in as</small><strong>@User.Identity.Name</strong></div>
+                                <a href="/Account/WorkingCompany">Working company</a>
+                                <a href="/Account/ChangePassword">Change password</a>
+                                <span class="profile-menu__disabled" aria-disabled="true">Profile picture <small>Coming later</small></span>
+                                <button type="button" data-profile-signout onclick="document.getElementById('logout-confirmation').showModal()">Sign out</button>
+                            </div>
+                        </details>
                     }
                 </div>
             </header>
@@ -177,5 +183,6 @@
         </div>
     </dialog>
     <script src="~/module-selector.js"></script>
+    <script src="~/profile-menu.js"></script>
 </body>
 </html>
