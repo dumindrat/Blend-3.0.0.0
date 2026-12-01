@@ -118,6 +118,16 @@ builder.Services.AddScoped<SalesSummaryReportService>(services =>
         () => new SqlConnection(connectionString));
 });
 builder.Services.AddScoped<ISalesSummaryReportService>(services => services.GetRequiredService<SalesSummaryReportService>());
+builder.Services.AddSingleton<CanisterSheetPdfService>();
+builder.Services.AddScoped<ICanisterSheetReportService>(services =>
+{
+    var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString("BlendData");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        throw new InvalidOperationException("Configure ConnectionStrings:BlendData before using business data services.");
+    return new CanisterSheetReportService(services.GetRequiredService<IPurchaseReportService>(),
+        services.GetRequiredService<CanisterSheetPdfService>(), services.GetRequiredService<IHostEnvironment>(),
+        () => new SqlConnection(connectionString));
+});
 builder.Services.AddSingleton<PurchaseSheetPdfService>();
 builder.Services.AddSingleton<PurchaseSheetExcelService>();
 builder.Services.AddScoped<IPurchaseSheetReportService>(services =>

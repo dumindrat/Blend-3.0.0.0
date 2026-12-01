@@ -30,8 +30,7 @@ public partial class PurchaseReports
     private IJSObjectReference? DialogModule, ReportModule;
     private DotNetObjectReference<PurchaseReports>? DialogCallback;
     private string? PermissionReason => CanPrint ? null : "Your role does not have the Purchase Reports Print permission.";
-    private string ReportActionReason => CanPrint ? "Report generation is not available yet." : PermissionReason!;
-    private string DialogTitle => Dialog switch { DialogKind.Summary => "Sale Summary options", DialogKind.Sheet => "Purchase Sheet options", DialogKind.Advanced => "Advanced filter options", DialogKind.Broker => "Broker-wise purchases", _ => "Report options" };
+    private string DialogTitle => Dialog switch { DialogKind.Summary => "Sale Summary options", DialogKind.Sheet => "Purchase Sheet options", DialogKind.Canister => "Canister Sheet options", DialogKind.Advanced => "Advanced filter options", DialogKind.Broker => "Broker-wise purchases", _ => "Report options" };
 
     protected override async Task OnInitializedAsync()
     {
@@ -61,10 +60,10 @@ public partial class PurchaseReports
         OpenAfterRender = false;
         DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
         DialogCallback ??= DotNetObjectReference.Create(this);
-        if (Dialog is DialogKind.Summary or DialogKind.Sheet)
+        if (Dialog is DialogKind.Summary or DialogKind.Sheet or DialogKind.Canister)
         {
             ReportModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/PurchaseReports.razor.js");
-            await ReportModule.InvokeVoidAsync("bindGenerate", GenerateButton, OutputElement, DialogCallback, nameof(GenerateSummaryAsync), nameof(ReportPopupBlockedAsync));
+            await ReportModule.InvokeVoidAsync("bindGenerate", GenerateButton, OutputElement, DialogCallback, nameof(GenerateSummaryAsync));
         }
         await DialogModule.InvokeVoidAsync("show", DialogElement, DialogCallback, nameof(CancelFromDialogAsync));
     }
@@ -76,7 +75,7 @@ public partial class PurchaseReports
     {
         DialogCallback?.Dispose();
         if (DialogModule is not null) { try { await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
-        if (ReportModule is not null) { try { await ReportModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        if (ReportModule is not null) { try { await ReportModule.InvokeVoidAsync("disposePdfViewer"); await ReportModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
     }
 
     private async Task CloseDialogAsync()
@@ -109,7 +108,7 @@ public partial class PurchaseReports
             await LoadPermissionsAsync(user, company.Id);
             if (!CanView) { Sales = []; Error = "Your role no longer has access to Purchase Reports."; return; }
             if (!CanPrint) { Error = "Your role no longer has the Purchase Reports Print permission."; return; }
-            if ((kind == DialogKind.Summary || kind == DialogKind.Sheet) && (sale is null || !Sales.Any(item => item.SaleId == sale.SaleId)))
+            if (kind is DialogKind.Summary or DialogKind.Sheet or DialogKind.Canister && (sale is null || !Sales.Any(item => item.SaleId == sale.SaleId)))
             {
                 Error = "The selected sale is no longer available. Search and try again.";
                 return;
@@ -120,7 +119,7 @@ public partial class PurchaseReports
             FromDate = ToDate = DateTime.Today;
             Grade = Standard = BrokerCode = "";
             SaleType = "MS";
-            Output = kind is DialogKind.Summary or DialogKind.Sheet ? (Environment.IsDevelopment() ? "pdf" : "excel") : "print";
+            Output = kind == DialogKind.Canister ? "pdf" : kind is DialogKind.Summary or DialogKind.Sheet ? (Environment.IsDevelopment() ? "pdf" : "excel") : "print";
             WithValues = kind is DialogKind.Summary or DialogKind.Sheet;
             Dialog = kind;
             OpenAfterRender = true;
@@ -134,16 +133,9 @@ public partial class PurchaseReports
     }
 
     [JSInvokable]
-    public Task ReportPopupBlockedAsync() => InvokeAsync(() =>
-    {
-        DialogError = "The report tab was blocked. Allow pop-ups for this site and try again.";
-        StateHasChanged();
-    });
-
-    [JSInvokable]
     public Task GenerateSummaryAsync(int tabId, string output) => InvokeAsync(async () =>
     {
-        if (Busy || Dialog is not (DialogKind.Summary or DialogKind.Sheet) || SelectedSale is null) return;
+        if (Busy || Dialog is not (DialogKind.Summary or DialogKind.Sheet or DialogKind.Canister) || SelectedSale is null) return;
         Busy = true;
         DialogError = null;
         StateHasChanged();
@@ -168,8 +160,8 @@ public partial class PurchaseReports
                 DialogError = "Your role no longer has access to print Purchase Reports.";
                 return;
             }
-            if (output is not ("pdf" or "excel"))
-                throw new ArgumentException("Select PDF or Excel as the report output.", nameof(output));
+            if (output is not ("pdf" or "excel") || (Dialog == DialogKind.Canister && output != "pdf"))
+                throw new ArgumentException("Select a valid report output.", nameof(output));
             var printedBy = user.Identity?.Name;
             if (string.IsNullOrWhiteSpace(printedBy))
             {
@@ -180,14 +172,16 @@ public partial class PurchaseReports
             var saleId = SelectedSale.SaleId;
             var isSheet = Dialog == DialogKind.Sheet;
             var isPdf = output == "pdf";
-            var document = isSheet
-                ? await Task.Run(() => PurchaseSheets.Generate(saleId, company.Name, company.MappingId, printedBy,
-                    isPdf ? PurchaseSheetReportOutput.Pdf : PurchaseSheetReportOutput.Excel, company.DateFormat, WithValues))
-                : await Task.Run(() => Summaries.Generate(saleId, company.Name, company.MappingId, printedBy,
-                    isPdf ? SalesSummaryOutput.Pdf : SalesSummaryOutput.Excel, company.DateFormat));
+            var document = Dialog == DialogKind.Canister
+                ? await Task.Run(() => CanisterSheets.Generate(saleId, company.Name, company.MappingId, printedBy, company.DateFormat))
+                : isSheet
+                    ? await Task.Run(() => PurchaseSheets.Generate(saleId, company.Name, company.MappingId, printedBy,
+                        isPdf ? PurchaseSheetReportOutput.Pdf : PurchaseSheetReportOutput.Excel, company.DateFormat, WithValues))
+                    : await Task.Run(() => Summaries.Generate(saleId, company.Name, company.MappingId, printedBy,
+                        isPdf ? SalesSummaryOutput.Pdf : SalesSummaryOutput.Excel, company.DateFormat));
             if (ReportModule is null) throw new InvalidOperationException("The report viewer is not initialized.");
             if (isPdf)
-                await ReportModule.InvokeVoidAsync("showPdf", tabId, document);
+                await ReportModule.InvokeVoidAsync("showPdf", document, Dialog switch { DialogKind.Canister => "Canister Sheet", DialogKind.Sheet => "Purchase Sheet", _ => "Sale Summary" });
             else
                 await ReportModule.InvokeVoidAsync("downloadExcel", saleId, document, isSheet ? "purchase-sheet" : "sales-summary");
         }
@@ -211,6 +205,11 @@ public partial class PurchaseReports
             Logger.LogInformation(ex, "No purchase sheet data for {CompanyId}", CompanyId);
             DialogError = ex.Message;
         }
+        catch (EmptyCanisterSheetException ex)
+        {
+            Logger.LogInformation(ex, "No canister sheet data for {CompanyId}", CompanyId);
+            DialogError = ex.Message;
+        }
         catch (ArgumentException ex)
         {
             Logger.LogError(ex, "Invalid sale summary data for {CompanyId}", CompanyId);
@@ -223,8 +222,8 @@ public partial class PurchaseReports
         }
         catch (JSException ex)
         {
-            Logger.LogError(ex, "Unable to display sale summary for {CompanyId}", CompanyId);
-            DialogError = "The report could not be displayed. Please try again.";
+            Logger.LogError(ex, "Unable to display purchase report for {CompanyId}", CompanyId);
+            DialogError = "The report could not be displayed. Check that your browser supports embedded PDFs and try again.";
         }
         finally { Busy = false; StateHasChanged(); }
     });
@@ -301,6 +300,6 @@ public partial class PurchaseReports
 
     private string FormatSaleDate(string? value) => CompanyDateFormats.Format(value, DateFormat);
 
-    private enum DialogKind { None, Summary, Sheet, Advanced, Broker }
+    private enum DialogKind { None, Summary, Sheet, Canister, Advanced, Broker }
     private sealed record WorkingCompany(Guid Id, string Name, int MappingId, string DateFormat);
 }

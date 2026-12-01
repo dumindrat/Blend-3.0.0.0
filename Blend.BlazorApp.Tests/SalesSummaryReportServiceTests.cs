@@ -176,6 +176,150 @@ public sealed class SalesSummaryReportServiceTests
     }
 
     [TestMethod]
+    public void GeneratesCanisterPdfInTwoColumnsAcrossPages()
+    {
+        var purchases = new FakePurchaseReports
+        {
+            CanisterRows = Enumerable.Range(1, 17).Select(i => new CanisterSheet
+            {
+                TinNo = $"TIN{i:D2}", BoxNo = $"BOX{i:D2}", LotNo = "LOT-1", Invoice = "INV-1",
+                Grade = "BOP", Standard = "STD", GardenMark = "Garden", SaleDate = "2031-02-14",
+                SaleType = "MS", BrokerName = "Broker", Rate = "42.5", LineQty = "20CS2", RepeatedLineQty = "10CS1", Qty = "50"
+            }).ToArray()
+        };
+        var connection = new SalesSummaryTestConnection();
+        purchases.OnQuery = () => { Assert.IsNotNull(connection.Transaction); Assert.IsFalse(connection.Transaction.Committed); };
+        var service = CreateCanisterService(purchases, Environments.Development, connection);
+        using var document = PdfDocument.Open(service.Generate(123, "Test Company", 2, "report-user", CompanyDateFormats.DayFirst));
+        Assert.IsTrue(document.NumberOfPages > 1);
+        var pages = document.GetPages().ToArray();
+        var text = string.Join("\n", pages.Select(page => ContentOrderTextExtractor.GetText(page)));
+        foreach (var value in new[] { "Canister Sheet - Test Company", "14/02/2031", "LOT-1", "INV-1", "BOP", "STD", "Garden", "Broker", "MS", "42.5", "20CS2", "10CS1", "50", "Printed by: report-user" })
+            StringAssert.Contains(text, value);
+        foreach (var i in Enumerable.Range(1, 17))
+        {
+            var containing = pages.Where(page => page.GetWords().Any(word => word.Text == $"TIN{i:D2}")).ToArray();
+            Assert.AreEqual(1, containing.Length);
+            Assert.IsTrue(containing[0].GetWords().Any(word => word.Text == $"BOX{i:D2}"));
+        }
+        var words = pages[0].GetWords().ToArray();
+        var first = words.Single(word => word.Text == "TIN01").BoundingBox;
+        var second = words.Single(word => word.Text == "TIN02").BoundingBox;
+        var third = words.Single(word => word.Text == "TIN03").BoundingBox;
+        Assert.IsTrue(second.Left > first.Right);
+        Assert.IsTrue(Math.Abs(first.Bottom - second.Bottom) < 1);
+        Assert.IsTrue(third.Bottom < first.Bottom);
+        Assert.AreEqual(123, purchases.SaleId);
+        Assert.AreEqual(123, connection.Arguments["SaleId"]);
+        Assert.AreEqual(2, connection.Arguments["CompanyId"]);
+        Assert.AreEqual(System.Data.IsolationLevel.Serializable, connection.Transaction!.IsolationLevel);
+        Assert.IsTrue(connection.Transaction.Committed);
+    }
+
+    [TestMethod]
+    public void CanisterCardsHaveColoredHeadersWithBoxGradeDateAndType()
+    {
+        var purchases = new FakePurchaseReports
+        {
+            CanisterRows = [
+                new() { BoxNo = "BOXLEFT", Grade = "BOP", SaleDate = "2031-02-14", SaleType = "MS", TinNo = "TINLEFT" },
+                new() { BoxNo = "BOXRIGHT", Grade = "OP", SaleDate = "2031-02-15", SaleType = "ES", TinNo = "TINRIGHT" }
+            ]
+        };
+        using var document = PdfDocument.Open(CreateCanisterService(purchases, Environments.Development).Generate(123, "Company", 2, "user", CompanyDateFormats.DayFirst));
+        var page = document.GetPage(1);
+        var words = page.GetWords().ToArray();
+        foreach (var (box, grade, date, saleType, tin) in new[]
+        {
+            ("BOXLEFT", "BOP", "14/02/2031", "MS", "TINLEFT"),
+            ("BOXRIGHT", "OP", "15/02/2031", "ES", "TINRIGHT")
+        })
+        {
+            var boxBounds = words.Single(word => word.Text == box).BoundingBox;
+            var gradeBounds = words.Where(word => word.Text == grade && Math.Abs(word.BoundingBox.Bottom - boxBounds.Bottom) < 1).Single().BoundingBox;
+            var dateBounds = words.Where(word => word.Text == date && Math.Abs(word.BoundingBox.Bottom - boxBounds.Bottom) < 1).Single().BoundingBox;
+            var typeBounds = words.Single(word => word.Text == saleType).BoundingBox;
+            var tinBounds = words.Single(word => word.Text == tin).BoundingBox;
+            Assert.IsTrue(boxBounds.Right < gradeBounds.Left && gradeBounds.Right < dateBounds.Left && dateBounds.Right < typeBounds.Left);
+            Assert.IsTrue(Math.Abs(boxBounds.Bottom - gradeBounds.Bottom) < 1 && Math.Abs(boxBounds.Bottom - typeBounds.Bottom) < 1);
+            Assert.IsTrue(boxBounds.Bottom > tinBounds.Bottom);
+            Assert.IsTrue(page.Paths.Any(path => path.IsFilled && path.GetBoundingRectangle() is { } bounds
+                && bounds.Left <= boxBounds.Left && bounds.Right >= typeBounds.Right
+                && bounds.Bottom <= boxBounds.Bottom && bounds.Top >= boxBounds.Top));
+        }
+        var text = ContentOrderTextExtractor.GetText(page);
+        Assert.IsFalse(text.Contains("Box No:", StringComparison.Ordinal));
+        StringAssert.Contains(text, "Grade:");
+        Assert.IsFalse(text.Contains("Sale Type:", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void CanisterCardDetailsUseRequestedColumns()
+    {
+        var purchases = new FakePurchaseReports
+        {
+            CanisterRows = [new() { BoxNo = "BOX", Grade = "BOP", SaleDate = "2031-02-14", SaleType = "MS",
+                BrokerName = "BROKERX", GardenMark = "GARDENX", LineQty = "1200CS5", LotNo = "LOTX", Invoice = "INVX", Rate = "1234.50", Qty = "5000", TinNo = "TINX", Standard = "STDX", RepeatedLineQty = "10CS1" }]
+        };
+        using var document = PdfDocument.Open(CreateCanisterService(purchases, Environments.Development).Generate(123, "Company", 2, "user", CompanyDateFormats.DayFirst));
+        var page = document.GetPage(1);
+        var words = page.GetWords().ToArray();
+        var left = new[] { "BROKERX", "GARDENX", "Grade:", "1,200CS5" }.Select(value => words.Single(word => word.Text == value).BoundingBox).ToArray();
+        var right = new[] { "LOTX", "INVX", "1,234.50", "5,000" }.Select(value => words.Single(word => word.Text == value).BoundingBox).ToArray();
+        for (var index = 0; index < left.Length; index++)
+        {
+            Assert.IsTrue(left[index].Right < right[index].Left);
+            Assert.IsTrue(Math.Abs(left[index].Bottom - right[index].Bottom) < 1);
+            if (index > 0) Assert.IsTrue(left[index].Bottom < left[index - 1].Bottom);
+        }
+        var text = ContentOrderTextExtractor.GetText(page);
+        foreach (var value in new[] { "Packing:", "Price:", "TINX", "STDX", "10CS1" })
+            StringAssert.Contains(text, value);
+    }
+
+    [TestMethod]
+    public void CanisterPdfGroupsAmountsAndQuantitiesWithoutRounding()
+    {
+        var purchases = new FakePurchaseReports
+        {
+            CanisterRows = [
+                new() { SaleDate = "2031-02-14", Rate = "1234567.8900", Qty = "-1234567.00", LineQty = " 1234.50CS12000", RepeatedLineQty = "1234567CS999" },
+                new() { SaleDate = "2031-02-14", Rate = "1,234.50", Qty = "12.30", LineQty = "10CS2", RepeatedLineQty = "0" }
+            ]
+        };
+        using var document = PdfDocument.Open(CreateCanisterService(purchases, Environments.Development).Generate(123, "Company", 2, "user", CompanyDateFormats.DayFirst));
+        var text = string.Join("\n", document.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)));
+        foreach (var expected in new[] { "1,234,567.8900", "-1,234,567.00", "1,234.50CS12,000", "1,234,567CS999", "1,234.50", "12.30", "10CS2" })
+            StringAssert.Contains(text, expected);
+    }
+
+    [TestMethod]
+    public void CanisterPdfRejectsInvalidNumericData()
+    {
+        var purchases = new FakePurchaseReports { CanisterRows = [new() { Rate = "1,23" }] };
+        var service = CreateCanisterService(purchases, Environments.Development);
+        Assert.ThrowsExactly<ArgumentException>(() => service.Generate(123, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        purchases.CanisterRows = [new() { LineQty = "100CS" }];
+        Assert.ThrowsExactly<ArgumentException>(() => service.Generate(123, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+    }
+
+    [TestMethod]
+    public void CanisterPdfRejectsInvalidOwnershipEmptyDataAndProduction()
+    {
+        var purchases = new FakePurchaseReports();
+        var connection = new SalesSummaryTestConnection { OwnsSale = false };
+        var service = CreateCanisterService(purchases, Environments.Development, connection);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.Generate(0, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        Assert.ThrowsExactly<SaleNotInCompanyException>(() => service.Generate(123, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        Assert.IsNull(purchases.SaleId);
+        Assert.IsFalse(connection.Transaction!.Committed);
+        Assert.ThrowsExactly<EmptyCanisterSheetException>(() => CreateCanisterService(purchases, Environments.Development).Generate(123, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        purchases.SaleId = null;
+        Assert.ThrowsExactly<InvalidOperationException>(() => CreateCanisterService(purchases, Environments.Production).Generate(123, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        Assert.IsNull(purchases.SaleId);
+    }
+
+    [TestMethod]
     public void RejectsEmptyPurchaseSheetResults()
     {
         var purchases = new FakePurchaseReports();
@@ -257,11 +401,19 @@ public sealed class SalesSummaryReportServiceTests
             () => connection ?? new SalesSummaryTestConnection());
     }
 
+    private static CanisterSheetReportService CreateCanisterService(FakePurchaseReports purchases, string environmentName, SalesSummaryTestConnection? connection = null)
+    {
+        var environment = new TestEnvironment(environmentName);
+        return new CanisterSheetReportService(purchases, new CanisterSheetPdfService(environment), environment,
+            () => connection ?? new SalesSummaryTestConnection());
+    }
+
     private sealed class FakePurchaseReports : IPurchaseReportService
     {
-        public int? SaleId { get; private set; }
+        public int? SaleId { get; set; }
         public IReadOnlyList<SaleSummary> Rows { get; set; } = [];
         public IReadOnlyList<PurchaseSheet> SheetRows { get; set; } = [];
+        public IReadOnlyList<CanisterSheet> CanisterRows { get; set; } = [];
         public Exception? Failure { get; set; }
         public Action? OnQuery { get; set; }
         public IReadOnlyList<SaleSummary> GetSaleSummary(int saleId)
@@ -272,7 +424,7 @@ public sealed class SalesSummaryReportServiceTests
             return Rows;
         }
         public IReadOnlyList<PurchaseSheet> GetPurchaseSheet(int saleId) { SaleId = saleId; if (Failure is not null) throw Failure; return SheetRows; }
-        public IReadOnlyList<CanisterSheet> GetCanisterSheet(int saleId) => throw new NotSupportedException();
+        public IReadOnlyList<CanisterSheet> GetCanisterSheet(int saleId) { OnQuery?.Invoke(); SaleId = saleId; if (Failure is not null) throw Failure; return CanisterRows; }
         public IReadOnlyList<PurchaseSheet> GetPurchaseSheetByAdvanceFilter(PurchaseSheetFilter filter) => throw new NotSupportedException();
         public IReadOnlyList<PurchaseSheet> GetPurchaseSheetByBroker(BrokerPurchaseFilter filter) => throw new NotSupportedException();
     }

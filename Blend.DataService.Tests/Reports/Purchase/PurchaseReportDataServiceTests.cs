@@ -28,7 +28,7 @@ public sealed class PurchaseReportDataServiceTests
         var canisters = new[] { new CanisterSheetRecord { TinNo = "T01" } };
         mapper.Result = canisters;
         Assert.AreSame(canisters, service.GetCanisterSheet(17));
-        Check<CanisterSheetRecord>(mapper, "rpt_CanisterSheetBySaleId", ("SaleId", 17));
+        Check<CanisterSheetRecord>(mapper, "rpt_CanisterSheetBySaleId", ("sale", 17));
 
         mapper.Result = sheets;
         Assert.AreSame(sheets, service.GetPurchaseSheetByAdvanceFilter("2026-01-01", "2026-02-01", "G", "S", "Auction", "B"));

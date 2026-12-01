@@ -20,7 +20,7 @@ public sealed class PurchaseReportDataService : IPurchaseReportDataService
         _mapper.Query<PurchaseSheetRecord>("rpt_PurchaseSheetBySaleId", new { sale = saleId });
 
     public IReadOnlyList<CanisterSheetRecord> GetCanisterSheet(int saleId) =>
-        _mapper.Query<CanisterSheetRecord>("rpt_CanisterSheetBySaleId", new { SaleId = saleId });
+        _mapper.Query<CanisterSheetRecord>("rpt_CanisterSheetBySaleId", new { sale = saleId });
 
     public IReadOnlyList<PurchaseSheetRecord> GetPurchaseSheetByAdvanceFilter(string? fromSaleDate, string? toSaleDate, string? grade, string? standard, string? saleType, string? brokerCode) =>
         _mapper.Query<PurchaseSheetRecord>("rpt_PurchaseSheetBySaleDate", new

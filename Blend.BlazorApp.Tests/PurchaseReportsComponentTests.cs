@@ -49,8 +49,7 @@ public sealed class PurchaseReportsComponentTests
 
         fixture.GrantPrint();
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Search").Click();
-        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("button[title='Report generation is not available yet.']").Count));
-        Assert.IsTrue(page.FindAll("button[title='Report generation is not available yet.']").All(b => b.HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.IsTrue(page.FindAll("button").Where(b => b.TextContent.Trim() == "Canister Sheet").All(b => !b.HasAttribute("disabled"))));
         page.WaitForAssertion(() => Assert.IsFalse(page.FindAll("button").Single(b => b.TextContent.Trim() == "Advanced filter options").HasAttribute("disabled")));
         Assert.IsFalse(page.Markup.Contains("also requires", StringComparison.Ordinal));
 
@@ -80,7 +79,7 @@ public sealed class PurchaseReportsComponentTests
         page.FindAll("button").First(b => b.TextContent.Trim() == "Sale Summary").Click();
         page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Sale Summary options"));
         StringAssert.Contains(page.Find("dialog").TextContent, "11/18/2026");
-        StringAssert.Contains(page.Find("dialog").TextContent, "Open the sale summary PDF with values in a new tab");
+        StringAssert.Contains(page.Find("dialog").TextContent, "Open the sale summary PDF with values in the report viewer");
         Assert.IsFalse(page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Generate report").HasAttribute("disabled"));
         Assert.AreEqual(1, page.FindAll("#report-output").Count);
         Assert.IsNotNull(page.Find("#report-output option[value='excel']"));
@@ -91,6 +90,14 @@ public sealed class PurchaseReportsComponentTests
         page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Purchase Sheet options"));
         StringAssert.Contains(page.Find("dialog").TextContent, "11/19/2026");
         Assert.IsTrue(page.Find("dialog input[type=checkbox]").HasAttribute("checked"));
+        page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Cancel").Click();
+
+        page.FindAll("button").Last(b => b.TextContent.Trim() == "Canister Sheet").Click();
+        page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Canister Sheet options"));
+        StringAssert.Contains(page.Find("dialog").TextContent, "11/19/2026");
+        StringAssert.Contains(page.Find("dialog").TextContent, "Open the canister sheet PDF");
+        Assert.IsFalse(page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Generate report").HasAttribute("disabled"));
+        Assert.AreEqual(0, page.FindAll("#report-output option[value='excel']").Count);
         page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Cancel").Click();
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Advanced filter options").Click();
@@ -170,7 +177,7 @@ public sealed class PurchaseReportsComponentTests
         var page = fixture.Context.RenderComponent<PurchaseReports>();
         page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("tbody tr").Count));
         fixture.RevokePrint();
-        page.FindAll("button").Single(b => b.TextContent.Trim() == "Broker-wise purchases").Click();
+        page.FindAll("button").First(b => b.TextContent.Trim() == "Canister Sheet").Click();
         page.WaitForAssertion(() => StringAssert.Contains(page.Markup, "no longer has the Purchase Reports Print permission"));
         Assert.AreEqual(0, fixture.Brokers.LastCompany);
         Assert.AreEqual(0, page.FindAll("#report-dialog-title").Count);
@@ -246,8 +253,7 @@ public sealed class PurchaseReportsComponentTests
         var page = admin.Context.RenderComponent<PurchaseReports>();
         page.WaitForAssertion(() => Assert.AreEqual(1, admin.Purchases.Calls.Count));
         Assert.AreEqual(2, admin.Purchases.Calls.Single().Company);
-        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("button[title='Report generation is not available yet.']").Count));
-        Assert.IsTrue(page.FindAll("button[title='Report generation is not available yet.']").All(b => b.HasAttribute("disabled")));
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("button").Count(b => b.TextContent.Trim() == "Canister Sheet" && !b.HasAttribute("disabled"))));
         Assert.IsFalse(page.FindAll("button").Single(b => b.TextContent.Trim() == "Advanced filter options").HasAttribute("disabled"));
 
         using var noMembership = new Fixture();
@@ -271,8 +277,8 @@ public sealed class PurchaseReportsComponentTests
         page.WaitForAssertion(() => Assert.AreEqual((17, "Test Company", 2, "test-user", SalesSummaryOutput.Pdf, CompanyDateFormats.MonthFirst), fixture.Summaries.Calls.Single()));
         page.WaitForAssertion(() => Assert.AreEqual(1, fixture.ReportModule.Invocations.Count(call => call.Identifier == "showPdf")));
         var invocation = fixture.ReportModule.Invocations.Single(call => call.Identifier == "showPdf");
-        Assert.AreEqual(42, invocation.Arguments[0]);
-        CollectionAssert.AreEqual(fixture.Summaries.Document, (byte[])invocation.Arguments[1]!);
+        CollectionAssert.AreEqual(fixture.Summaries.Document, (byte[])invocation.Arguments[0]!);
+        Assert.AreEqual("Sale Summary", invocation.Arguments[1]);
 
         page.InvokeAsync(() => page.Instance.GenerateSummaryAsync(0, "excel")).GetAwaiter().GetResult();
         page.WaitForAssertion(() => Assert.AreEqual((17, "Test Company", 2, "test-user", SalesSummaryOutput.Excel, CompanyDateFormats.MonthFirst), fixture.Summaries.Calls.Last()));
@@ -309,6 +315,43 @@ public sealed class PurchaseReportsComponentTests
     }
 
     [TestMethod]
+    public void CanisterPdfRechecksPermissionsAndReportsErrors()
+    {
+        using var fixture = new Fixture();
+        fixture.GrantPrint();
+        var page = fixture.Context.RenderComponent<PurchaseReports>();
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("tbody tr").Count));
+        page.FindAll("button").Last(button => button.TextContent.Trim() == "Canister Sheet").Click();
+        page.WaitForAssertion(() => Assert.AreEqual(1, fixture.ReportModule.Invocations.Count(call => call.Identifier == "bindGenerate")));
+        page.InvokeAsync(() => page.Instance.GenerateSummaryAsync(42, "pdf")).GetAwaiter().GetResult();
+        Assert.AreEqual((18, "Test Company", 2, "test-user", CompanyDateFormats.MonthFirst), fixture.CanisterSheets.Calls.Single());
+        var show = fixture.ReportModule.Invocations.Single(call => call.Identifier == "showPdf");
+        CollectionAssert.AreEqual(fixture.CanisterSheets.Document, (byte[])show.Arguments[0]!);
+        Assert.AreEqual("Canister Sheet", show.Arguments[1]);
+        page.InvokeAsync(() => page.Instance.GenerateSummaryAsync(0, "excel")).GetAwaiter().GetResult();
+        Assert.AreEqual(1, fixture.CanisterSheets.Calls.Count);
+        fixture.CanisterSheets.Failure = new EmptyCanisterSheetException();
+        page.InvokeAsync(() => page.Instance.GenerateSummaryAsync(43, "pdf")).GetAwaiter().GetResult();
+        StringAssert.Contains(page.Find("dialog").TextContent, "No canister sheet data");
+        fixture.RevokePrint();
+        page.InvokeAsync(() => page.Instance.GenerateSummaryAsync(44, "pdf")).GetAwaiter().GetResult();
+        StringAssert.Contains(page.Find("dialog").TextContent, "no longer has access");
+        Assert.AreEqual(2, fixture.CanisterSheets.Calls.Count);
+    }
+
+    [TestMethod]
+    public void CanisterPdfIsUnavailableOutsideDevelopment()
+    {
+        using var fixture = new Fixture(development: false);
+        fixture.GrantPrint();
+        var page = fixture.Context.RenderComponent<PurchaseReports>();
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("tbody tr").Count));
+        page.FindAll("button").First(button => button.TextContent.Trim() == "Canister Sheet").Click();
+        page.WaitForAssertion(() => Assert.IsTrue(page.FindAll("dialog button").Single(button => button.TextContent.Trim() == "Generate report").HasAttribute("disabled")));
+        Assert.IsTrue(page.Find("#report-output option[value='pdf']").HasAttribute("disabled"));
+    }
+
+    [TestMethod]
     public void UsesCompanyDateFormatForSalesAndSummaryExport()
     {
         using var fixture = new Fixture();
@@ -323,17 +366,18 @@ public sealed class PurchaseReportsComponentTests
     }
 
     [TestMethod]
-    public void SummaryReportsBlockedPopupToUser()
+    public void PurchaseSheetPdfUsesCommonViewer()
     {
         using var fixture = new Fixture();
         fixture.GrantPrint();
         var page = fixture.Context.RenderComponent<PurchaseReports>();
         page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("tbody tr").Count));
-        page.FindAll("button").First(b => b.TextContent.Trim() == "Sale Summary").Click();
-        page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Sale Summary options"));
-        page.InvokeAsync(() => page.Instance.ReportPopupBlockedAsync()).GetAwaiter().GetResult();
-        StringAssert.Contains(page.Find("dialog").TextContent, "Allow pop-ups");
-        Assert.AreEqual(0, fixture.Summaries.Calls.Count);
+        page.FindAll("button").First(b => b.TextContent.Trim() == "Purchase Sheet").Click();
+        page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Purchase Sheet options"));
+        page.InvokeAsync(() => page.Instance.GenerateSummaryAsync(0, "pdf")).GetAwaiter().GetResult();
+        var show = fixture.ReportModule.Invocations.Single(call => call.Identifier == "showPdf");
+        CollectionAssert.AreEqual(fixture.PurchaseSheets.Document, (byte[])show.Arguments[0]!);
+        Assert.AreEqual("Purchase Sheet", show.Arguments[1]);
     }
 
     [TestMethod]
@@ -406,6 +450,7 @@ public sealed class PurchaseReportsComponentTests
         public FakeBrokers Brokers { get; } = new();
         public FakeSummaries Summaries { get; } = new();
         public FakePurchaseSheets PurchaseSheets { get; } = new();
+        public FakeCanisterSheets CanisterSheets { get; } = new();
         public BunitJSModuleInterop ReportModule { get; }
 
         public Fixture(bool admin = false, bool secondRole = false, bool development = true)
@@ -437,6 +482,7 @@ public sealed class PurchaseReportsComponentTests
             Context.Services.AddSingleton<IBrokerService>(Brokers);
             Context.Services.AddSingleton<ISalesSummaryReportService>(Summaries);
             Context.Services.AddSingleton<IPurchaseSheetReportService>(PurchaseSheets);
+            Context.Services.AddSingleton<ICanisterSheetReportService>(CanisterSheets);
             var principal = TestData.Principal(company.Id, admin, role.Id);
             if (secondRole) ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(BlendClaims.RoleId, "role-2"));
             Context.Services.AddSingleton<AuthenticationStateProvider>(new FixedAuth(principal));
@@ -482,6 +528,19 @@ public sealed class PurchaseReportsComponentTests
         public byte[] Generate(int saleId, string? companyName, int companyId, string printedBy, SalesSummaryOutput output = SalesSummaryOutput.Pdf, string dateFormat = CompanyDateFormats.MonthFirst)
         {
             Calls.Add((saleId, companyName, companyId, printedBy, output, dateFormat));
+            if (Failure is not null) throw Failure;
+            return Document;
+        }
+    }
+
+    private sealed class FakeCanisterSheets : ICanisterSheetReportService
+    {
+        public List<(int Sale, string? CompanyName, int Company, string PrintedBy, string DateFormat)> Calls { get; } = [];
+        public byte[] Document { get; } = [37, 80, 68, 70];
+        public Exception? Failure { get; set; }
+        public byte[] Generate(int saleId, string? companyName, int companyId, string printedBy, string dateFormat)
+        {
+            Calls.Add((saleId, companyName, companyId, printedBy, dateFormat));
             if (Failure is not null) throw Failure;
             return Document;
         }
