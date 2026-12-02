@@ -33,7 +33,7 @@ public partial class CreateBlend
     private string? CompanyName, Error, PageError, Success, ManualBlendNo;
     private string Search = "", AppliedSearch = "all", DateFormat = CompanyDateFormats.MonthFirst;
     private string StockMode = "StraightLine", SearchBy = "BoxNo", StockSearch = "";
-    private bool Loading = true, Busy, CanView, CanCreate, CanEdit, CanDelete, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
+    private bool Loading = true, Busy, Closing, CanView, CanCreate, CanEdit, CanDelete, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
     private decimal? Packs1, Qty1, Packs2, Qty2, BalanceQty;
     private DialogKind Dialog;
     private ElementReference DialogElement;
@@ -94,7 +94,7 @@ public partial class CreateBlend
         if (OpenAfterRender)
         {
             OpenAfterRender = false;
-            DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
+            DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
             DialogCallback ??= DotNetObjectReference.Create(this);
             await DialogModule.InvokeVoidAsync("show", DialogElement, DialogCallback, nameof(CancelFromDialogAsync));
         }
@@ -177,10 +177,15 @@ public partial class CreateBlend
     private void ShowDialog(DialogKind kind) { Dialog = kind; Error = null; }
     private async Task CloseDialogAsync()
     {
-        if (Busy) return;
-        if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
-        Dialog = DialogKind.None; Selected = null; Details = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
-        FocusBlendNoAfterRender = false;
+        if (Busy || Closing) return;
+        Closing = true;
+        try
+        {
+            if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
+            Dialog = DialogKind.None; Selected = null; Details = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
+            FocusBlendNoAfterRender = false;
+        }
+        finally { Closing = false; }
     }
     private void BackToLines() { if (Busy) return; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; ShowDialog(DialogKind.Lines); }
     private void OnAddModeChanged(ChangeEventArgs e) => AddByQty = e.Value?.ToString() == "qty";
@@ -318,7 +323,7 @@ public partial class CreateBlend
 
     private async Task SaveBlendAsync()
     {
-        if (Busy || Dialog != DialogKind.Blend) return;
+        if (Busy || Closing || Dialog != DialogKind.Blend) return;
         Busy = true; Error = null;
         try
         {
@@ -415,7 +420,7 @@ public partial class CreateBlend
         Selected = BlendItems.FirstOrDefault(b => b.Id == Selected.Id) ?? Selected;
     }
 
-    private void BeginRemove(BlendDetailRecord detail) { if (Busy || !CanDelete) return; RemoveTarget = detail; ShowDialog(DialogKind.Remove); Success = null; }
+    private void BeginRemove(BlendDetailRecord detail) { if (Busy || Closing || !CanDelete) return; RemoveTarget = detail; ShowDialog(DialogKind.Remove); Success = null; }
     private async Task RemoveLineAsync()
     {
         if (Busy || Dialog != DialogKind.Remove || Selected is null || RemoveTarget is null) return;
@@ -436,7 +441,7 @@ public partial class CreateBlend
 
     private async Task OpenStockAsync()
     {
-        if (Busy || !CanEdit || Dialog != DialogKind.Lines || Selected is null) return;
+        if (Busy || Closing || !CanEdit || Dialog != DialogKind.Lines || Selected is null) return;
         StockMode = "StraightLine"; SearchBy = "BoxNo"; StockSearch = "";
         StraightStock = []; BalanceStock = [];
         BeginStock();
