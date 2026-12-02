@@ -5,6 +5,7 @@ using Blend.BusinessService.BlendCreation;
 using Blend.BusinessService.Contracts;
 using Blend.DataService.BlendCreation;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -29,13 +30,14 @@ public partial class CreateBlend
     private BlendInput Form = new();
     private Guid? CompanyId;
     private int? MappingId;
-    private string? CompanyName, Error, PageError, Success;
+    private string? CompanyName, Error, PageError, Success, ManualBlendNo;
     private string Search = "", AppliedSearch = "all", DateFormat = CompanyDateFormats.MonthFirst;
     private string StockMode = "StraightLine", SearchBy = "BoxNo", StockSearch = "";
-    private bool Loading = true, Busy, CanView, CanCreate, CanEdit, CanDelete, OpenAfterRender, AddByQty;
+    private bool Loading = true, Busy, CanView, CanCreate, CanEdit, CanDelete, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
     private decimal? Packs1, Qty1, Packs2, Qty2, BalanceQty;
     private DialogKind Dialog;
     private ElementReference DialogElement;
+    private InputText? BlendNoInput;
     private IJSObjectReference? DialogModule;
     private DotNetObjectReference<CreateBlend>? DialogCallback;
     private string SearchText => string.IsNullOrWhiteSpace(Search) ? "all" : Search.Trim();
@@ -89,11 +91,18 @@ public partial class CreateBlend
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!OpenAfterRender) return;
-        OpenAfterRender = false;
-        DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
-        DialogCallback ??= DotNetObjectReference.Create(this);
-        await DialogModule.InvokeVoidAsync("show", DialogElement, DialogCallback, nameof(CancelFromDialogAsync));
+        if (OpenAfterRender)
+        {
+            OpenAfterRender = false;
+            DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
+            DialogCallback ??= DotNetObjectReference.Create(this);
+            await DialogModule.InvokeVoidAsync("show", DialogElement, DialogCallback, nameof(CancelFromDialogAsync));
+        }
+        if (FocusBlendNoAfterRender && Dialog == DialogKind.Blend && Selected is null && !Form.AutoNumber && !Busy)
+        {
+            FocusBlendNoAfterRender = false;
+            if (BlendNoInput?.Element is { } element) await element.FocusAsync();
+        }
     }
 
     [JSInvokable]
@@ -171,6 +180,7 @@ public partial class CreateBlend
         if (Busy) return;
         if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
         Dialog = DialogKind.None; Selected = null; Details = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
+        FocusBlendNoAfterRender = false;
     }
     private void BackToLines() { if (Busy) return; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; ShowDialog(DialogKind.Lines); }
     private void OnAddModeChanged(ChangeEventArgs e) => AddByQty = e.Value?.ToString() == "qty";
@@ -215,10 +225,55 @@ public partial class CreateBlend
         {
             var company = await CheckContextAsync("create"); if (company is null) return;
             await LoadContractsAsync(company.MappingId, null);
-            Selected = null; Form = new();
+            Selected = null; Form = new(); ManualBlendNo = null; FocusBlendNoAfterRender = false;
             OpenDialog(DialogKind.Blend);
+            LoadDocumentPreview(company.MappingId);
         }
         catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { ReportFailure(ex, "load contracts"); }
+        finally { Busy = false; }
+    }
+
+    private void LoadDocumentPreview(int companyId)
+    {
+        Form.BlendNo = null;
+        try
+        {
+            var number = Documents.GetDocumentNo(2, companyId).FormattedDocNo;
+            if (string.IsNullOrWhiteSpace(number) || number.Length > 10)
+                throw new InvalidOperationException("The formatted blend document number must contain at most 10 characters.");
+            Form.BlendNo = number;
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException)
+        {
+            Logger.LogError(ex, "Unable to obtain blend document number for company {CompanyId}", companyId);
+            Error = "The blend number preview is unavailable or invalid. Check its configuration and select auto-generation again to retry, or enter a manual number.";
+        }
+    }
+
+    private async Task OnAutoNumberChangedAsync(ChangeEventArgs e)
+    {
+        if (Busy || Dialog != DialogKind.Blend || Selected is not null) return;
+        var autoNumber = e.Value is true;
+        if (autoNumber == Form.AutoNumber) return;
+        Error = null;
+        if (!autoNumber)
+        {
+            Form.AutoNumber = false;
+            Form.BlendNo = ManualBlendNo;
+            FocusBlendNoAfterRender = true;
+            return;
+        }
+        ManualBlendNo = Form.BlendNo;
+        Form.AutoNumber = true;
+        Form.BlendNo = null;
+        FocusBlendNoAfterRender = false;
+        Busy = true;
+        try
+        {
+            var company = await CheckContextAsync("create");
+            if (company is not null) LoadDocumentPreview(company.MappingId);
+        }
+        catch (SqlException ex) { Logger.LogError(ex, "Unable to check access for blend number preview"); Error = "The blend number preview could not be loaded. Try again."; }
         finally { Busy = false; }
     }
 
@@ -278,11 +333,13 @@ public partial class CreateBlend
                 BlendNo = Form.BlendNo?.Trim(), Contract = Form.ContractId, Standard = Form.StandardId, ExportQty = Form.ExportQty.Value,
                 DateOfCompletion = Form.CompletionDate.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), CompanyId = company.MappingId, User = user
             };
+            string message;
             if (Selected is null)
             {
                 record.IsAutoDocNo = Form.AutoNumber;
-                if (!Form.AutoNumber && string.IsNullOrWhiteSpace(record.BlendNo)) { Error = "Enter a blend number."; return; }
-                Blends.CreateBlend(record);
+                if (string.IsNullOrWhiteSpace(record.BlendNo)) { Error = Form.AutoNumber ? "The blend number preview is unavailable. Select auto-generation again to retry, or enter a manual number." : "Enter a blend number."; return; }
+                var createdNumber = Blends.CreateBlend(record);
+                message = $"Blend {createdNumber} saved.";
             }
             else
             {
@@ -290,8 +347,9 @@ public partial class CreateBlend
                 if (owned.IsClosed) { Error = "The blend is closed and cannot be edited."; return; }
                 record.Id = owned.Id;
                 Blends.UpdateBlend(record);
+                message = "Blend saved.";
             }
-            await FinishAsync(company.MappingId, "Blend saved.");
+            await FinishAsync(company.MappingId, message);
         }
         catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { ReportFailure(ex, "save the blend"); }
         finally { Busy = false; }
