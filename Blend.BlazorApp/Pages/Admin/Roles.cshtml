@@ -3,7 +3,7 @@
 @{
     Layout = "_Layout";
 }
-<main class="content-area">
+<main class="content-area list-page-content admin-list-page">
         <section class="panel">
             <div class="panel-kicker">ADMINISTRATION</div>
             <h1>Roles</h1>
@@ -63,9 +63,9 @@
             </dialog>
         </section>
 
-        <section class="panel">
+        <section class="panel operation-list-panel">
             <h2>Existing roles</h2>
-            <div class="table-scroll">
+            <div class="table-scroll operation-list-scroll" role="region" aria-label="Existing roles list" tabindex="0">
                 <table class="data-table role-table">
                     <thead><tr><th>ROLE</th><th>PERMISSIONS</th><th>ASSIGNED MENU ITEMS</th><th>ACTIONS</th></tr></thead>
                     <tbody>

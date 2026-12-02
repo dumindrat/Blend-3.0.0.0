@@ -27,6 +27,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Create Purchase</PageTitle>
+<div class="operation-list-page">
 <div class="page-heading"><div><span class="eyebrow">TEA OPERATIONS</span><h1>Create Purchase</h1>@if (CompanyName is not null) { <p class="muted">Auction sales for @CompanyName</p> }</div>
     <button class="button button-primary" type="button" @onclick="BeginCreate" disabled="@(Loading || Busy || !CanCreate || !CanView)">Create sale</button></div>
 @if (Loading) { <section class="panel loading-state"><span class="spinner"></span>Loading sales...</section> }
@@ -37,10 +38,10 @@ else
 {
     @if (Error is not null && Dialog == DialogKind.None) { <div class="alert alert-error" role="alert">@Error</div> }
     @if (Success is not null) { <div class="alert alert-success" role="status">@Success</div> }
-    <section class="panel notes-panel"><div class="panel-header"><h2>Auction sales <span class="count-pill">@Sales.Count</span></h2>
+    <section class="panel notes-panel operation-list-panel"><div class="panel-header"><h2>Auction sales <span class="count-pill">@Sales.Count</span></h2>
         <div class="broker-toolbar"><input class="form-control broker-search" aria-label="Search sale date" maxlength="45" @bind="Search" @bind:event="oninput" /><button class="button button-quiet button-small" type="button" @onclick="SearchAsync" disabled="@Busy">Search</button></div></div>
         @if (Sales.Count == 0) { <div class="empty-state compact-empty">No sales found.</div> }
-        else { <div class="table-scroll"><table class="data-table"><thead><tr><th>Sale date</th><th>Status</th><th>Last modified</th><th class="purchase-sale-actions">Actions</th></tr></thead><tbody>
+        else { <div class="table-scroll operation-list-scroll" role="region" aria-label="Auction sales list" tabindex="0"><table class="data-table"><thead><tr><th>Sale date</th><th>Status</th><th>Last modified</th><th class="purchase-sale-actions">Actions</th></tr></thead><tbody>
             @foreach (var sale in Sales) { <tr @key="sale.SaleId"><td>@FormatSaleDate(sale.SaleDate)</td><td>@sale.SaleStatus</td><td>@FormatSaleDate(sale.ModifiedDate) @sale.ModifiedUser</td><td class="row-actions purchase-sale-actions">
                 <button class="button button-quiet button-small" type="button" @onclick="() => BeginEdit(sale)" disabled="@(Busy || !CanEdit || sale.IsClosed)">Edit</button>
                 <button class="button button-quiet button-small purchase-lines-button" type="button" @onclick="() => OpenLinesAsync(sale)" disabled="@Busy" aria-busy="@(LoadingLinesSaleId == sale.SaleId ? "true" : "false")">@if (LoadingLinesSaleId == sale.SaleId) { <span class="spinner button-spinner" aria-hidden="true"></span><span role="status">Loading lines...</span> } else { <span>Lines</span> }</button>
@@ -68,7 +69,7 @@ else
             }
             else if (Dialog == DialogKind.Lines && SelectedSale is not null)
             {
-                <p>Sale date: @FormatSaleDate(SelectedSale.SaleDate) — @(SelectedSale.IsClosed ? "Closed" : "Open")</p>
+                <dl class="modal-summary" aria-label="Sale details"><div><dt>Sale date</dt><dd>@FormatSaleDate(SelectedSale.SaleDate)</dd></div><div><dt>Status</dt><dd>@(SelectedSale.IsClosed ? "Closed" : "Open")</dd></div></dl>
                 <div class="heading-actions"><button class="button button-primary button-small purchase-add-line-button" type="button" @onclick="BeginAddLineAsync" disabled="@(Busy || !CanCreate || SelectedSale.IsClosed)" aria-busy="@(LoadingAddLine ? "true" : "false")">@if (LoadingAddLine) { <span class="spinner button-spinner" aria-hidden="true"></span><span role="status">Loading...</span> } else { <span>Add line</span> }</button>
                     <button class="button button-quiet button-small" type="button" @onclick="BeginUploadAsync" disabled="@(Busy || !CanCreate || SelectedSale.IsClosed)">Upload CSV</button></div>
                 @if (Lines.Count == 0) { <p class="muted">No straight lines added.</p> }
@@ -120,3 +121,4 @@ else
         }
     </dialog>
 }
+</div>

@@ -109,6 +109,19 @@ a { color: inherit; text-decoration: none; }
 .stat-card > strong.stat-company { overflow: hidden; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
 .stat-card > small { color: #929aab; font-size: 10px; }
 .notes-panel { overflow: hidden; }
+.list-page-shell { display: flex; height: 100vh; height: 100dvh; min-height: 400px; flex-direction: column; }
+.list-page-shell > .topbar { flex: 0 0 auto; }
+.content-area.list-page-content { display: flex; width: 100%; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
+.operation-list-page { display: flex; min-height: 0; flex: 1; flex-direction: column; overflow-y: auto; }
+.operation-list-panel { display: flex; min-height: 260px; flex: 1; flex-direction: column; }
+.operation-list-panel > .panel-header, .operation-list-panel > .table-footer, .operation-list-panel > .report-actions, .operation-list-panel > p { flex: 0 0 auto; }
+.operation-list-panel > .report-actions { flex-wrap: wrap; }
+.operation-list-scroll { min-height: 0; flex: 1; overflow: auto; }
+.operation-list-scroll:focus-visible { outline: 2px solid #5149d9; outline-offset: -2px; }
+.operation-list-scroll .data-table th { position: sticky; top: 0; z-index: 1; }
+.admin-list-page { gap: 16px; }
+.admin-list-page > .panel:first-child { flex: 0 0 auto; }
+.admin-list-page > .operation-list-panel > h2 { flex: 0 0 auto; }
 .panel-header { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 21px 17px; border-bottom: 1px solid #eff0f4; }
 .panel-header h2, .modal-heading h2 { display: flex; align-items: center; gap: 9px; margin: 6px 0 4px; color: #222a3c; font-size: 16px; font-weight: 700; }
 .count-pill { display: grid; min-width: 23px; height: 20px; place-items: center; padding: 0 6px; border-radius: 20px; background: #f0efff; color: #5a53d9; font-size: 10px; font-weight: 600; }
@@ -306,8 +319,8 @@ a { color: inherit; text-decoration: none; }
 .account-popup { width: min(620px, calc(100vw - 32px)); max-width: none; height: min(680px, calc(100vh - 32px)); max-height: none; margin: auto; padding: 0; overflow: hidden; border: 1px solid #e5e7ef; border-radius: 14px; background: white; box-shadow: 0 20px 70px #11162640; }
 .account-popup[open] { display: flex; flex-direction: column; }
 .account-popup::backdrop { background: #11162680; backdrop-filter: blur(3px); }
-.account-popup__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-bottom: 1px solid #eceef3; }
-.account-popup__header h2 { margin: 0; color: #293247; font-size: 15px; }
+.account-popup__header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 20px; border-bottom: 1px solid #dcdaf4; background: #f0efff; }
+.account-popup__header h2 { min-width: 0; margin: 0; color: #302a75; font-size: 15px; overflow-wrap: anywhere; }
 .account-popup__close { width: 34px; height: 34px; border: 0; border-radius: 8px; background: #eeedff; color: #37317d; font-size: 23px; line-height: 1; }
 .account-popup__close:focus-visible { outline: 2px solid #5149d9; outline-offset: 2px; }
 .account-popup__frame { flex: 1; width: 100%; min-height: 0; border: 0; background: white; }
@@ -378,10 +391,11 @@ body.account-popup-content { min-width: 0; background: white; }
 .checkbox-row { display: flex; align-items: center; gap: 8px; color: #505a6f; font-size: 11px; }
 .checkbox-row input { accent-color: var(--indigo); }
 .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: #11162680; backdrop-filter: blur(3px); }
-.modal-card { width: min(100%, 470px); max-height: 90vh; overflow-y: auto; padding: 23px; border: 1px solid #e9ebf2; border-radius: 12px; background: white; box-shadow: 0 20px 70px #11162630; }
+.modal-card { width: min(100%, 470px); max-height: 90vh; overflow-y: auto; padding: 23px; border: 1px solid #e9ebf2; border-radius: 12px; background: white; box-shadow: 0 20px 70px #11162630; color: #20283a; text-align: left; white-space: normal; }
 .modal-card::backdrop { background: #11162680; backdrop-filter: blur(3px); }
 .module-confirmation-dialog { width: min(100% - 32px, 430px); margin: auto; }
-.module-confirmation-dialog .modal-heading { margin-bottom: 12px; }
+.module-confirmation-dialog[open] { display: flex; flex-direction: column; }
+.module-confirmation-dialog .modal-heading { order: -1; margin-bottom: 12px; }
 .module-confirmation-dialog .modal-heading h2 { margin-bottom: 0; }
 .module-confirmation-copy { color: #687187; font-size: 13px; line-height: 1.65; }
 .module-confirmation-copy strong { color: #293247; }
@@ -395,9 +409,20 @@ body.account-popup-content { min-width: 0; background: white; }
 .modal-wide { width: min(100%, 760px); }
 .purchase-lines-dialog { width: min(100% - 32px, 1600px); max-width: none; }
 .purchase-sale-dialog { width: min(100% - 32px, 400px); }
-.modal-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 19px; }
-.modal-heading h2 { margin-top: 7px; font-size: 18px; }
-.modal-heading .muted { margin-top: 4px; }
+.modal-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin: -23px -23px 19px; padding: 16px 23px; border-bottom: 1px solid #e3e1f7; border-radius: 11px 11px 0 0; background: #f4f3ff; }
+.modal-heading > div, .modal-heading h2 { min-width: 0; }
+.modal-heading h2 { margin: 0; color: #302a75; font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; }
+.modal-heading .panel-kicker { display: inline-block; margin-bottom: 7px; padding: 4px 7px; border-radius: 5px; background: #e4e2ff; color: #413b9b; }
+.modal-heading .muted { margin-top: 6px; color: #59617b; }
+.modal-heading .icon-button { flex: 0 0 30px; }
+.modal-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+.modal-summary > div { min-width: 0; padding: 8px 11px; border: 1px solid #dcdaf4; border-radius: 7px; background: #f3f2ff; }
+.modal-summary > div:nth-child(3n + 2) { border-color: #cbe9df; background: #edf9f4; }
+.modal-summary > div:nth-child(3n) { border-color: #f0dfc0; background: #fff8eb; }
+.modal-summary dt { color: #555d73; font-size: 10px; font-weight: 600; }
+.modal-summary dd { margin: 3px 0 0; color: #302a75; font-size: 12px; font-weight: 700; overflow-wrap: anywhere; }
+.modal-summary > div:nth-child(3n + 2) dd { color: #17684f; }
+.modal-summary > div:nth-child(3n) dd { color: #805416; }
 .icon-button { width: 30px; height: 30px; border: 1px solid #e7e8ee; border-radius: 7px; background: white; color: #70788a; font-size: 19px; }
 .modal-card form { display: flex; flex-direction: column; }
 .modal-card label { margin-top: 12px; }
@@ -420,6 +445,9 @@ body.account-popup-content { min-width: 0; background: white; }
 }
 @media (max-width: 760px) { .sidebar { position: static; width: auto; height: auto; padding: 13px 15px; } .brand { padding: 0; } .sidebar .nav-caption, .sidebar .side-nav, .sidebar-bottom { display: none; } .main-shell { margin: 0; } .topbar { height: 52px; padding: 0 18px; } .content-area { padding: 25px 16px; } .page-heading { align-items: flex-start; flex-direction: column; } .heading-actions { width: 100%; } .stat-grid { grid-template-columns: 1fr; } .stat-card { padding: 14px 17px; } .panel-header { align-items: flex-start; flex-direction: column; } .search-box { width: 100%; min-width: 0; } .welcome-layout { min-height: 0; grid-template-columns: 1fr; gap: 25px; padding: 40px 0; } .welcome-copy h1 { font-size: 34px; } .welcome-copy > p { font-size: 12px; } .login-card { width: 100%; } .company-page { margin: 30px auto; } .table-footer span { display: none; } }
 @media (max-width: 760px) {
+    .list-page-frame { display: flex; height: 100vh; height: 100dvh; min-height: 400px; flex-direction: column; }
+    .list-page-frame > .sidebar { flex: 0 0 auto; }
+    .list-page-frame > .list-page-shell { height: auto; min-height: 0; flex: 1; }
     .content-area.home-content { min-height: 60vh; }
     .topbar { height: auto; min-height: 52px; flex-wrap: wrap; gap: 10px; padding-top: 10px; padding-bottom: 10px; }
     .topbar-right { flex-wrap: wrap; justify-content: flex-end; }

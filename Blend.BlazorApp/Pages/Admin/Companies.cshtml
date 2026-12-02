@@ -4,7 +4,7 @@
     Layout = "_Layout";
     var today = DateOnly.FromDateTime(DateTime.UtcNow);
 }
-<main class="content-area">
+<main class="content-area list-page-content admin-list-page">
         <section class="panel">
             <div class="panel-kicker">PLATFORM ADMINISTRATION</div>
             <h1>Companies</h1>
@@ -53,9 +53,9 @@
             </dialog>
         </section>
 
-        <section class="panel">
+        <section class="panel operation-list-panel">
             <h2>Companies</h2>
-            <div class="table-scroll">
+            <div class="table-scroll operation-list-scroll" role="region" aria-label="Companies list" tabindex="0">
                 <table class="data-table company-table">
                     <thead><tr><th>COMPANY</th><th>SUBSCRIPTION PERIOD</th><th>STATUS</th><th></th></tr></thead>
                     <tbody>

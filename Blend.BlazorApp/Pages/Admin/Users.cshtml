@@ -3,7 +3,7 @@
 @{
     Layout = "_Layout";
 }
-<main class="content-area">
+<main class="content-area list-page-content admin-list-page">
         <section class="panel">
             <div class="panel-kicker">ADMINISTRATION</div>
             <h1>Users</h1>
@@ -91,9 +91,9 @@
             </dialog>
         </section>
 
-        <section class="panel">
+        <section class="panel operation-list-panel">
             <h2>Existing accounts</h2>
-            <div class="table-scroll">
+            <div class="table-scroll operation-list-scroll" role="region" aria-label="Existing accounts list" tabindex="0">
                 <table class="data-table user-table">
                     <thead><tr><th>USERNAME</th><th>NAME</th>@if (User.IsInRole(BlendRoles.Admin)) { <th>COMPANIES</th> }<th>ROLE</th><th>STATUS</th><th></th></tr></thead>
                     <tbody>

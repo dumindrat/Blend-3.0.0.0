@@ -43,14 +43,14 @@ else
     @if (Error is not null && Dialog == DialogKind.None) { <div class="alert alert-error" role="alert">@Error</div> }
     @if (Success is not null) { <div class="alert alert-success" role="status">@Success</div> }
     @if (!CanCreate && !CanEdit && !CanDelete) { <div class="alert alert-info">Your role has no Buyer Contracts write operations assigned.</div> }
-    <section class="panel notes-panel">
+    <section class="panel notes-panel operation-list-panel">
         <div class="panel-header"><h2>Buyer contracts <span class="count-pill">@Items.Count</span></h2>
             <div class="broker-toolbar"><input class="form-control broker-search" aria-label="Search contracts" maxlength="45" @bind="Search" @bind:event="oninput" /><button class="button button-quiet button-small" type="button" @onclick="SearchAsync" disabled="@Busy">Search</button></div>
         </div>
         @if (Items.Count == 0) { <div class="empty-state compact-empty"><strong>No contracts found</strong></div> }
         else
         {
-            <div class="table-scroll"><table class="data-table"><thead><tr><th>Contract</th><th>Buyer</th><th>Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+            <div class="table-scroll operation-list-scroll" role="region" aria-label="Buyer contracts list" tabindex="0"><table class="data-table"><thead><tr><th>Contract</th><th>Buyer</th><th>Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             @foreach (var item in Items)
             {
                 <tr @key="item.ContractId"><td>@item.ContractName</td><td>@item.BuyerCode @item.BuyerName</td><td>@FormatCompanyDate(item.CompletionDate)</td><td>@item.CloseStatus</td><td class="row-actions">

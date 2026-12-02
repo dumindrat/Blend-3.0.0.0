@@ -116,7 +116,7 @@ else
             </div>
         }
     </dialog>
-    <section class="panel notes-panel">
+    <section class="panel notes-panel operation-list-panel">
         <div class="panel-header"><h2>Document numbers <span class="count-pill">@Documents.Count</span></h2></div>
         @if (Documents.Count == 0)
         {
@@ -124,7 +124,7 @@ else
         }
         else
         {
-            <div class="table-scroll">
+            <div class="table-scroll operation-list-scroll" role="region" aria-label="Document numbers list" tabindex="0">
                 <table class="data-table">
                     <thead><tr><th>Document type</th><th>Current number</th><th>Prefix</th><th>Format</th><th>Actions</th></tr></thead>
                     <tbody>

@@ -6,7 +6,7 @@
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NavigationManager NavigationManager
 
-<div class="app-frame">
+<div class="app-frame @(IsScrollableListPage ? "list-page-frame" : null)">
     <aside class="sidebar">
         <a class="brand" href="/">
             <span class="brand-mark">B</span>
@@ -76,7 +76,7 @@
             <div class="sidebar-version">Modern client · .NET 10</div>
         </div>
     </aside>
-    <div class="main-shell">
+    <div class="main-shell @(IsScrollableListPage ? "list-page-shell" : null)">
         <header class="topbar">
             <div><span class="breadcrumb-muted">Blend</span><span class="breadcrumb-divider">/</span><strong>Workspace</strong></div>
             <div class="topbar-right">
@@ -112,7 +112,7 @@
                 </AuthorizeView>
             </div>
         </header>
-        <main class="content-area @(string.IsNullOrEmpty(CurrentPath) ? "home-content" : null)">@Body</main>
+        <main class="content-area @(string.IsNullOrEmpty(CurrentPath) ? "home-content" : IsScrollableListPage ? "list-page-content" : null)">@Body</main>
         <dialog id="logout-confirmation" class="modal-card module-confirmation-dialog logout-confirmation-dialog" aria-labelledby="logout-heading" aria-describedby="logout-copy">
             <div class="logout-confirmation-icon" aria-hidden="true">
                 <svg viewBox="0 0 48 48" focusable="false">
@@ -164,6 +164,7 @@
     private string ModuleStorageKey { get; set; } = "blend-active-module-none";
     private string CurrentPath => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', 2)[0];
     private bool IsAdminPage => CurrentPath.StartsWith("Admin/", StringComparison.OrdinalIgnoreCase);
+    private bool IsScrollableListPage => new[] { "/Operations/Blend", "/Operations/Purchase", "/Brokers", "/Buyers", "/TeaStandards", "/DocumentNumbers", "/BuyerContracts", "/Reports/Purchase" }.Any(IsMenuItemActive);
     private bool IsMenuItemActive(string path) => string.Equals(CurrentPath.TrimEnd('/'), path.Trim('/'), StringComparison.OrdinalIgnoreCase);
     private static bool IsMasterDataItem(string path) => path.Trim('/') switch
     {

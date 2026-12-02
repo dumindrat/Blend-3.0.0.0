@@ -8,6 +8,7 @@
     var companyIdValue = User.FindFirst(BlendClaims.CompanyId)?.Value;
     var moduleStorageKey = $"blend-active-module-{companyIdValue ?? "none"}";
     var isAdminPage = currentPath.StartsWith("/Admin/", StringComparison.OrdinalIgnoreCase);
+    var isAdminListPage = new[] { "/Admin/Users", "/Admin/Roles", "/Admin/MenuItems", "/Admin/Companies" }.Contains(currentPath.TrimEnd('/'), StringComparer.OrdinalIgnoreCase);
     var modules = new List<BlendModule>();
     var menuItems = new List<BlendMenuItem>();
     string? workingCompanyName = null;
@@ -59,7 +60,7 @@
     <link rel="stylesheet" href="~/workspace.css" />
 </head>
 <body>
-    <div class="app-frame">
+    <div class="app-frame @(isAdminListPage ? "list-page-frame" : null)">
         <aside class="sidebar">
             <a class="brand" href="/">
                 <span class="brand-mark">B</span>
@@ -107,7 +108,7 @@
                 <div class="sidebar-version">Modern client · .NET 10</div>
             </div>
         </aside>
-        <div class="main-shell">
+        <div class="main-shell @(isAdminListPage ? "list-page-shell" : null)">
             <header class="topbar">
                 <div><span class="breadcrumb-muted">Blend</span><span class="breadcrumb-divider">/</span><strong>Workspace</strong></div>
                 <div class="topbar-right">

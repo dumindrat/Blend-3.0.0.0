@@ -17,6 +17,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Create Blend</PageTitle>
+<div class="operation-list-page">
 <div class="page-heading"><div><span class="eyebrow">TEA OPERATIONS</span><h1>Create Blend</h1>@if (CompanyName is not null) { <p class="muted">Blends for @CompanyName</p> }</div>
     <button class="button button-primary" type="button" @onclick="BeginCreate" disabled="@(Loading || Busy || !CanCreate || !CanView)">Create blend</button></div>
 @if (Loading) { <section class="panel loading-state"><span class="spinner"></span>Loading blends...</section> }
@@ -27,12 +28,12 @@ else
 {
     @if (Error is not null && Dialog == DialogKind.None) { <div class="alert alert-error" role="alert">@Error</div> }
     @if (Success is not null) { <div class="alert alert-success" role="status">@Success</div> }
-    <section class="panel notes-panel"><div class="panel-header"><h2>Blends <span class="count-pill">@BlendItems.Count</span></h2>
+    <section class="panel notes-panel operation-list-panel"><div class="panel-header"><h2>Blends <span class="count-pill">@BlendItems.Count</span></h2>
         <div class="broker-toolbar"><input class="form-control broker-search" aria-label="Search blend number" maxlength="45" @bind="Search" @bind:event="oninput" @onkeydown="SearchKeyAsync" /><button class="button button-quiet button-small" type="button" @onclick="SearchAsync" disabled="@Busy">Search</button></div></div>
         @if (BlendItems.Count == 0) { <div class="empty-state compact-empty">No blends found.</div> }
         else
         {
-            <ul class="blend-list" aria-label="Blends">
+            <div class="operation-list-scroll" role="region" aria-label="Blend list" tabindex="0"><ul class="blend-list" aria-label="Blends">
                 @foreach (var blend in BlendItems)
                 {
                     <li @key="blend.Id" class="blend-list__item">
@@ -57,7 +58,7 @@ else
                         </div>
                     </li>
                 }
-            </ul>
+            </ul></div>
         }
     </section>
     <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog is DialogKind.Lines or DialogKind.Stock ? "purchase-lines-dialog" : null)" aria-labelledby="blend-dialog-title">
@@ -90,7 +91,13 @@ else
             }
             else if (Dialog == DialogKind.Lines && Selected is not null)
             {
-                <p><strong>@Selected.BlendNo</strong> &middot; Export qty @FormatAmount(Selected.ExportQty) &middot; Total line qty <strong>@FormatAmount(Details?.Quantity)</strong> &middot; Blend rate <strong>@FormatAmount(Details?.AverageRate)</strong> &middot; @Selected.CloseStatus @(Selected.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</p>
+                <dl class="modal-summary" aria-label="Blend details">
+                    <div><dt>Blend no</dt><dd>@Selected.BlendNo</dd></div>
+                    <div><dt>Export qty</dt><dd>@FormatAmount(Selected.ExportQty)</dd></div>
+                    <div><dt>Total line qty</dt><dd>@FormatAmount(Details?.Quantity)</dd></div>
+                    <div><dt>Blend rate</dt><dd>@FormatAmount(Details?.AverageRate)</dd></div>
+                    <div><dt>Status</dt><dd>@Selected.CloseStatus @(Selected.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</dd></div>
+                </dl>
                 <div class="heading-actions"><button class="button button-primary button-small" type="button" @onclick="BeginStock" disabled="@(Busy || !CanEdit || Selected.IsClosed || Selected.IsTeaBoardEnabled)">Add lines</button></div>
                 @if (Details is null || Details.Items.Count == 0) { <p class="muted">No lines added.</p> }
                 else { <div class="table-scroll"><table class="data-table fit-grid"><thead><tr><th>Box no</th><th>Sale date</th><th>Lot</th><th>Invoice</th><th>Grade</th><th>Standard</th><th>Sale</th><th>Garden mark</th><th class="num">Packs</th><th class="num">Net</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th><th></th></tr></thead><tbody>
@@ -126,7 +133,11 @@ else
             }
             else if (Dialog == DialogKind.AddStraight && StraightGroup is not null)
             {
-                <p>Box <strong>@(StraightGroup.First?.BoxNo ?? StraightGroup.Repeated?.BoxNo)</strong> &middot; Available: @FormatAmount(StraightGroup.First?.Qty) kg (@FormatAmount(StraightGroup.First?.Packs) packs)@if (StraightGroup.Repeated is not null) { <text> + repeated @FormatAmount(StraightGroup.Repeated.Qty) kg (@FormatAmount(StraightGroup.Repeated.Packs) packs)</text> }</p>
+                <dl class="modal-summary" aria-label="Stock details">
+                    <div><dt>Box</dt><dd>@(StraightGroup.First?.BoxNo ?? StraightGroup.Repeated?.BoxNo)</dd></div>
+                    <div><dt>Available</dt><dd>@FormatAmount(StraightGroup.First?.Qty) kg (@FormatAmount(StraightGroup.First?.Packs) packs)</dd></div>
+                    @if (StraightGroup.Repeated is not null) { <div><dt>Repeated available</dt><dd>@FormatAmount(StraightGroup.Repeated.Qty) kg (@FormatAmount(StraightGroup.Repeated.Packs) packs)</dd></div> }
+                </dl>
                 <div class="broker-form-grid"><div><label for="add-mode">Allocate by</label><select id="add-mode" class="form-control" value="@(AddByQty ? "qty" : "packs")" @onchange="OnAddModeChanged" disabled="@Busy"><option value="packs">Packs</option><option value="qty">Quantity</option></select></div></div>
                 <fieldset class="broker-form-grid" disabled="@Busy">
                     @if (StraightGroup.First is not null)
@@ -145,10 +156,11 @@ else
             }
             else if (Dialog == DialogKind.AddBalance && BalanceTarget is not null)
             {
-                <p>Blend <strong>@BalanceTarget.ItemName</strong> &middot; Available: @FormatAmount(BalanceTarget.Qty) kg</p>
+                <dl class="modal-summary" aria-label="Blend balance details"><div><dt>Blend</dt><dd>@BalanceTarget.ItemName</dd></div><div><dt>Available</dt><dd>@FormatAmount(BalanceTarget.Qty) kg</dd></div></dl>
                 <fieldset class="broker-form-grid" disabled="@Busy"><div><label for="bal-qty">Qty to add</label><InputNumber id="bal-qty" class="form-control" step="0.01" @bind-Value="BalanceQty" /></div></fieldset>
                 <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="BeginStock" disabled="@Busy">Cancel</button><button class="button button-primary" type="button" @onclick="AddBalanceAsync" disabled="@Busy">Add to blend</button></div>
             }
         }
     </dialog>
 }
+</div>
