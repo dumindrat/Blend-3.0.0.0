@@ -112,7 +112,7 @@
                 </AuthorizeView>
             </div>
         </header>
-        <main class="content-area">@Body</main>
+        <main class="content-area @(string.IsNullOrEmpty(CurrentPath) ? "home-content" : null)">@Body</main>
         <dialog id="logout-confirmation" class="modal-card module-confirmation-dialog logout-confirmation-dialog" aria-labelledby="logout-heading" aria-describedby="logout-copy">
             <div class="logout-confirmation-icon" aria-hidden="true">
                 <svg viewBox="0 0 48 48" focusable="false">

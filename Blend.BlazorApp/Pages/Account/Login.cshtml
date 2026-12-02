@@ -15,10 +15,10 @@
 </head>
 <body>
     <main class="signin-page">
-        <section class="signin-story" aria-labelledby="blend-story-heading">
+        <section class="signin-story" data-login-carousel aria-labelledby="blend-story-heading">
+            <img class="signin-carousel__image" data-carousel-image alt="" referrerpolicy="no-referrer" />
             <div class="signin-brand"><span class="brand-mark">B</span><span><strong>blend</strong><small>OPERATIONS SUITE</small></span></div>
-            <div class="signin-art" data-login-carousel aria-label="Tea photo carousel">
-                <img class="signin-carousel__image" data-carousel-image alt="" referrerpolicy="no-referrer" />
+            <div class="signin-art">
                 <div class="art-glow"></div>
                 <svg viewBox="0 0 640 390" role="img" aria-label="Illustration of Blend production batches, quality tracking, and operations data" focusable="false">
                     <defs>
@@ -51,15 +51,6 @@
                     <g transform="translate(438 42)"><rect width="83" height="34" rx="17" fill="#fff"/><circle cx="18" cy="17" r="5" fill="#31bb91"/><text x="31" y="21" fill="#4d5870" font-size="10" font-family="Segoe UI,Arial,sans-serif">LIVE DATA</text></g>
                     <g transform="translate(74 279)"><rect width="122" height="44" rx="12" fill="#fff"/><circle cx="22" cy="22" r="10" fill="#eeeaff"/><path d="M18 22h8m-4-4v8" stroke="#665ee3" stroke-linecap="round" stroke-width="1.5"/><rect x="40" y="16" width="66" height="6" rx="3" fill="#7a8397"/><rect x="40" y="26" width="46" height="5" rx="2.5" fill="#c0c5d1"/></g>
                 </svg>
-                <div class="signin-carousel__overlay">
-                    <div class="signin-carousel__credit"><a data-carousel-credit target="_blank" rel="noopener noreferrer"></a> by <span data-carousel-creator></span> · <a data-carousel-license target="_blank" rel="noopener noreferrer"></a> · cropped to fit</div>
-                    <div class="signin-carousel__controls" data-carousel-controls hidden>
-                        <button type="button" data-carousel-previous aria-label="Previous photo">&#8249;</button>
-                        <button type="button" data-carousel-pause>Pause</button>
-                        <button type="button" data-carousel-next aria-label="Next photo">&#8250;</button>
-                    </div>
-                </div>
-                <span class="signin-carousel__status" data-carousel-status role="status" aria-live="polite"></span>
             </div>
             <div class="signin-story-copy">
                 <span class="eyebrow">ONE CONNECTED WORKSPACE</span>
@@ -67,6 +58,15 @@
                 <p>Coordinate production, track quality, and keep your operations moving with one clear view of your business.</p>
             </div>
             <div class="signin-story-footer"><span>BLEND OPERATIONS</span><span>Production · Quality · Insight</span></div>
+            <div class="signin-carousel__overlay">
+                <div class="signin-carousel__credit"><a data-carousel-credit target="_blank" rel="noopener noreferrer"></a> by <span data-carousel-creator></span> · <a data-carousel-license target="_blank" rel="noopener noreferrer"></a> · cropped to fit</div>
+                <div class="signin-carousel__controls" data-carousel-controls hidden>
+                    <button type="button" data-carousel-previous aria-label="Previous photo">&#8249;</button>
+                    <button type="button" data-carousel-pause>Pause</button>
+                    <button type="button" data-carousel-next aria-label="Next photo">&#8250;</button>
+                </div>
+            </div>
+            <span class="signin-carousel__status" data-carousel-status role="status" aria-live="polite"></span>
         </section>
 
         <section class="panel login-card signin-panel" aria-labelledby="signin-heading">
@@ -85,6 +85,6 @@
             <p class="signin-security"><span aria-hidden="true">&#128274;</span> Your account is protected with secure sign-in.</p>
         </section>
     </main>
-    <script src="~/login-carousel.js"></script>
+    <script type="module" src="~/login-carousel.js" asp-append-version="true"></script>
 </body>
 </html>

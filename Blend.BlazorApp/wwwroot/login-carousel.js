@@ -1,6 +1,10 @@
-(() => {
-    const carousel = document.querySelector("[data-login-carousel]");
-    if (!carousel) return;
+const mounted = new WeakMap();
+
+export function mountCarousel(carousel) {
+    if (!carousel || mounted.has(carousel)) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    let disposed = false;
     const image = carousel.querySelector("[data-carousel-image]");
     const credit = carousel.querySelector("[data-carousel-credit]");
     const creator = carousel.querySelector("[data-carousel-creator]");
@@ -37,9 +41,9 @@
         const preload = new Image();
         preload.referrerPolicy = "no-referrer";
         preload.onload = () => {
-            if (request !== loadNumber) return;
+            if (disposed || request !== loadNumber) return;
             image.src = slide.url;
-            image.alt = slide.title;
+            image.alt = carousel.hasAttribute("data-carousel-decorative") ? "" : slide.title;
             credit.href = slide.page;
             credit.textContent = slide.title;
             creator.textContent = slide.artist;
@@ -49,8 +53,8 @@
             showStatus(`Photo ${index + 1} of ${slides.length}`);
         };
         preload.onerror = () => {
-            if (request !== loadNumber) return;
-            console.error("Unable to load login carousel image", slide.url);
+            if (disposed || request !== loadNumber) return;
+            console.error("Unable to load carousel image", slide.url);
             slides.splice(index, 1);
             if (!slides.length) {
                 carousel.classList.remove("has-photo");
@@ -64,13 +68,14 @@
         };
         preload.src = slide.url;
     };
-    carousel.querySelector("[data-carousel-previous]").addEventListener("click", () => { show(index - 1); schedule(); });
-    carousel.querySelector("[data-carousel-next]").addEventListener("click", () => { show(index + 1); schedule(); });
-    pauseButton.addEventListener("click", () => { paused = !paused; schedule(); });
-    reducedMotion.addEventListener("change", event => { if (event.matches) { paused = true; schedule(); } });
+    carousel.querySelector("[data-carousel-previous]").addEventListener("click", () => { show(index - 1); schedule(); }, { signal });
+    carousel.querySelector("[data-carousel-next]").addEventListener("click", () => { show(index + 1); schedule(); }, { signal });
+    pauseButton.addEventListener("click", () => { paused = !paused; schedule(); }, { signal });
+    reducedMotion.addEventListener("change", event => { if (event.matches) { paused = true; schedule(); } }, { signal });
+    mounted.set(carousel, () => { disposed = true; clearInterval(timer); controller.abort(); });
     const url = new URL("https://commons.wikimedia.org/w/api.php");
-    for (const [key, value] of Object.entries({ action: "query", generator: "search", gsrsearch: "tea plantation filetype:bitmap", gsrnamespace: "6", gsrlimit: "30", prop: "imageinfo", iiprop: "url|extmetadata", iiurlwidth: "900", format: "json", origin: "*" })) url.searchParams.set(key, value);
-    fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })
+    for (const [key, value] of Object.entries({ action: "query", generator: "search", gsrsearch: "tea plantation filetype:bitmap", gsrnamespace: "6", gsrlimit: "30", prop: "imageinfo", iiprop: "url|mime|extmetadata", iiurlwidth: "900", format: "json", origin: "*" })) url.searchParams.set(key, value);
+    fetch(url, { credentials: "omit", referrerPolicy: "no-referrer", signal })
         .then(response => { if (!response.ok) throw new Error(`Image lookup failed (${response.status})`); return response.json(); })
         .then(data => {
             slides = Object.values(data.query?.pages ?? {}).map(page => {
@@ -81,6 +86,7 @@
                 const imageUrl = safeUrl(info?.thumburl, ["upload.wikimedia.org", "thumb.wikimedia.org"]);
                 const pageUrl = safeUrl(info?.descriptionurl, ["commons.wikimedia.org"]);
                 const licenseUrl = safeUrl(metadata?.LicenseUrl?.value, ["creativecommons.org"]);
+                if (carousel.hasAttribute("data-carousel-decorative") && info?.mime !== "image/jpeg") return null;
                 if (!imageUrl || !pageUrl || !licenseUrl || !artist || !/^CC BY(?:-SA)? [34]\.0$/.test(name ?? "")) return null;
                 return { url: imageUrl, page: pageUrl, licenseUrl, license: name, artist: textFromHtml(artist), title: page.title.replace(/^File:/, "") };
             }).filter(slide => slide && slide.artist);
@@ -88,11 +94,19 @@
                 const j = Math.floor(Math.random() * (i + 1));
                 [slides[i], slides[j]] = [slides[j], slides[i]];
             }
-            slides = slides.slice(0, 8);
+            slides = slides.slice(0, carousel.hasAttribute("data-carousel-decorative") ? 4 : 8);
             if (!slides.length) throw new Error("No appropriately licensed tea photos found.");
+            if (disposed) return;
             controls.hidden = slides.length < 2;
             show(0);
             schedule();
         })
-        .catch(error => { console.error("Login carousel unavailable", error); showStatus("Tea photos are currently unavailable."); });
-})();
+        .catch(error => { if (!disposed) { console.error("Carousel unavailable", error); showStatus("Tea photos are currently unavailable."); } });
+}
+
+export function disposeCarousel(carousel) {
+    const dispose = mounted.get(carousel);
+    if (dispose) { dispose(); mounted.delete(carousel); }
+}
+
+mountCarousel(document.querySelector("[data-login-carousel]"));
