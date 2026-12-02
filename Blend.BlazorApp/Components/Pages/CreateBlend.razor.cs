@@ -187,7 +187,7 @@ public partial class CreateBlend
         }
         finally { Closing = false; }
     }
-    private void BackToLines() { if (Busy) return; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; ShowDialog(DialogKind.Lines); }
+    private void BackToLines() { if (Busy || Closing) return; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; ShowDialog(DialogKind.Lines); }
     private void OnAddModeChanged(ChangeEventArgs e) => AddByQty = e.Value?.ToString() == "qty";
 
     private async Task SearchKeyAsync(KeyboardEventArgs e) { if (e.Key == "Enter") await SearchAsync(); }
@@ -452,7 +452,7 @@ public partial class CreateBlend
     private async Task StockKeyAsync(KeyboardEventArgs e) { if (e.Key == "Enter") await SearchStockAsync(); }
     private async Task SearchStockAsync()
     {
-        if (Busy) return;
+        if (Busy || Closing) return;
         Busy = true; Error = null;
         try
         {
@@ -467,7 +467,7 @@ public partial class CreateBlend
 
     private async Task BeginAddStraightAsync(StraightLineStockRecord stock)
     {
-        if (Busy || !CanEdit || string.IsNullOrWhiteSpace(stock.BoxNo)) return;
+        if (Busy || Closing || !CanEdit || string.IsNullOrWhiteSpace(stock.BoxNo)) return;
         Busy = true; Error = null;
         try
         {
@@ -527,7 +527,7 @@ public partial class CreateBlend
         finally { Busy = false; }
     }
 
-    private void BeginAddBalance(BlendStockRecord stock) { if (Busy || !CanEdit) return; BalanceTarget = stock; BalanceQty = stock.Qty; ShowDialog(DialogKind.AddBalance); }
+    private void BeginAddBalance(BlendStockRecord stock) { if (Busy || Closing || !CanEdit) return; BalanceTarget = stock; BalanceQty = stock.Qty; ShowDialog(DialogKind.AddBalance); }
     private async Task AddBalanceAsync()
     {
         if (Busy || Dialog != DialogKind.AddBalance || BalanceTarget is null) return;

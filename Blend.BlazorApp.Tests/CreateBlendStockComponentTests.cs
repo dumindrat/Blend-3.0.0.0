@@ -96,7 +96,9 @@ public sealed class CreateBlendStockComponentTests
         Assert.AreEqual(("all", 2, "BoxNo"), fixture.Blends.Requests.Single());
         Assert.AreEqual("StraightLine", page.Find("#stock-mode").GetAttribute("value"));
         Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-stock-dialog"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
         var stockRegion = page.Find("dialog [role=region][aria-labelledby=stock-results-heading]");
+        Assert.IsTrue(stockRegion.QuerySelector("table")!.ClassList.Contains("blend-straight-stock-table"));
         Assert.AreEqual("0", stockRegion.GetAttribute("tabindex"));
         Assert.IsTrue(stockRegion.ClassList.Contains("operation-list-scroll"));
         Assert.AreEqual("Straight line stock", page.Find("#stock-results-heading").TextContent.Trim());
@@ -115,7 +117,23 @@ public sealed class CreateBlendStockComponentTests
         Click(page, "Back to lines");
         Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-lines-drawer"));
         Click(page, "Add lines");
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
         Assert.AreEqual(("all", 2, "BoxNo"), fixture.Blends.Requests.Last());
+        Assert.IsTrue(page.Find("dialog tbody").TextContent.Contains("BOX-ALL", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public void StockDrawerCanBeClosedAndReopened()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "Lines");
+        Click(page, "Add lines");
+        page.InvokeAsync(() => page.Instance.CancelFromDialogAsync()).GetAwaiter().GetResult();
+        Assert.IsFalse(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Click(page, "Lines");
+        Click(page, "Add lines");
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-stock-dialog"));
         Assert.IsTrue(page.Find("dialog tbody").TextContent.Contains("BOX-ALL", StringComparison.Ordinal));
     }
 
