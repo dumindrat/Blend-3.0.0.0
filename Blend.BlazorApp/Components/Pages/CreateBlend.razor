@@ -61,7 +61,7 @@ else
             </ul></div>
         }
     </section>
-    <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog is DialogKind.Lines or DialogKind.Stock ? "purchase-lines-dialog" : null)" aria-labelledby="blend-dialog-title">
+    <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog is DialogKind.Lines or DialogKind.Stock ? "purchase-lines-dialog" : null) @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null)" aria-labelledby="blend-dialog-title">
         @if (Dialog != DialogKind.None)
         {
             <div class="modal-heading"><h2 id="blend-dialog-title">@DialogTitle</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseDialogAsync" disabled="@Busy">&times;</button></div>
@@ -98,7 +98,7 @@ else
                     <div><dt>Blend rate</dt><dd>@FormatAmount(Details?.AverageRate)</dd></div>
                     <div><dt>Status</dt><dd>@Selected.CloseStatus @(Selected.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</dd></div>
                 </dl>
-                <div class="heading-actions"><button class="button button-primary button-small" type="button" @onclick="BeginStock" disabled="@(Busy || !CanEdit || Selected.IsClosed || Selected.IsTeaBoardEnabled)">Add lines</button></div>
+                <div class="heading-actions"><button class="button button-primary button-small" type="button" @onclick="OpenStockAsync" disabled="@(Busy || !CanEdit || Selected.IsClosed || Selected.IsTeaBoardEnabled)">Add lines</button></div>
                 @if (Details is null || Details.Items.Count == 0) { <p class="muted">No lines added.</p> }
                 else { <div class="table-scroll"><table class="data-table fit-grid"><thead><tr><th>Box no</th><th>Sale date</th><th>Lot</th><th>Invoice</th><th>Grade</th><th>Standard</th><th>Sale</th><th>Garden mark</th><th class="num">Packs</th><th class="num">Net</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th><th></th></tr></thead><tbody>
                     @foreach (var d in Details.Items) { <tr @key="d.BlendDetailId"><td>@d.BoxNo</td><td>@FormatDate(d.SaleDate)</td><td>@d.LotNo</td><td>@d.Invoice</td><td>@d.Grade</td><td>@d.Standard</td><td>@d.SaleType @d.SaleCode</td><td>@d.GardenMark</td><td class="num">@FormatAmount(d.Packs)</td><td class="num">@FormatAmount(d.NetWeight)</td><td class="num">@FormatAmount(d.Qty)</td><td class="num">@FormatAmount(d.Rate)</td><td class="num">@FormatAmount(d.Value)</td><td class="row-actions"><div class="row-actions-wrap"><button class="button button-danger-quiet button-small" type="button" @onclick="() => BeginRemove(d)" disabled="@(Busy || !CanDelete || Selected.IsClosed || Selected.IsTeaBoardEnabled)">Remove</button></div></td></tr> }
@@ -111,24 +111,32 @@ else
             }
             else if (Dialog == DialogKind.Stock)
             {
-                <div class="broker-form-grid"><div><label for="stock-mode">Stock type</label><select id="stock-mode" class="form-control" @bind="StockMode"><option value="StraightLine">Straight line</option><option value="BlendBalance">Blend balance</option></select></div>
+                <div class="blend-stock-filters">
+                    <div><label for="stock-mode">Stock type</label><select id="stock-mode" class="form-control" @bind="StockMode"><option value="StraightLine">Straight line</option><option value="BlendBalance">Blend balance</option></select></div>
                     @if (StockMode == "StraightLine") { <div><label for="stock-by">Search by</label><select id="stock-by" class="form-control" @bind="SearchBy"><option value="BoxNo">Box no</option><option value="LotNo">Lot no</option><option value="InvoiceNo">Invoice no</option></select></div> }
                     <div><label for="stock-search">Search</label><input id="stock-search" class="form-control" maxlength="45" @bind="StockSearch" @onkeydown="StockKeyAsync" /></div>
-                    <div><button class="button button-quiet button-small" type="button" @onclick="SearchStockAsync" disabled="@Busy">Search</button></div></div>
-                @if (StockMode == "StraightLine")
-                {
-                    @if (StraightStock.Count == 0) { <p class="muted">No stock found.</p> }
-                    else { <div class="table-scroll"><table class="data-table fit-grid"><thead><tr><th>Box no</th><th>Sale date</th><th>Lot</th><th>Invoice</th><th>Grade</th><th>Standard</th><th>Garden mark</th><th class="num">Packs</th><th class="num">Net</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th><th></th></tr></thead><tbody>
-                        @foreach (var s in StraightStock) { <tr @key="s.Id"><td>@s.BoxNo</td><td>@FormatDate(s.SaleDate)</td><td>@s.LotNo</td><td>@s.Invoice</td><td>@s.Grade</td><td>@s.Standard</td><td>@s.GardenMark</td><td class="num">@FormatAmount(s.Packs)</td><td class="num">@FormatAmount(s.NetWeight)</td><td class="num">@FormatAmount(s.Qty)</td><td class="num">@FormatAmount(s.Rate)</td><td class="num">@FormatAmount(s.Value)</td><td class="row-actions"><div class="row-actions-wrap"><button class="button button-primary button-small" type="button" @onclick="() => BeginAddStraightAsync(s)" disabled="@Busy">Add</button></div></td></tr> }
-                    </tbody></table></div> }
-                }
-                else
-                {
-                    @if (BalanceStock.Count == 0) { <p class="muted">No stock found.</p> }
-                    else { <div class="table-scroll"><table class="data-table fit-grid"><thead><tr><th>Blend</th><th>Status</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Value</th><th></th></tr></thead><tbody>
-                        @foreach (var s in BalanceStock) { <tr @key="s.Id"><td>@s.ItemName</td><td>@s.Status</td><td class="num">@FormatAmount(s.Rate)</td><td class="num">@FormatAmount(s.Qty)</td><td class="num">@FormatAmount(s.Value)</td><td class="row-actions"><div class="row-actions-wrap"><button class="button button-primary button-small" type="button" @onclick="() => BeginAddBalance(s)" disabled="@(Busy || s.IsClosed != 0 || Selected?.Id == s.StockItemId)">Add</button></div></td></tr> }
-                    </tbody></table></div> }
-                }
+                    <button class="button button-quiet" type="button" @onclick="SearchStockAsync" disabled="@Busy">Search</button>
+                </div>
+                <section class="blend-stock-results" aria-labelledby="stock-results-heading">
+                    <div class="blend-stock-results-heading"><h3 id="stock-results-heading">@(StockMode == "StraightLine" ? "Straight line stock" : "Blend balance stock")</h3></div>
+                    <div class="table-scroll operation-list-scroll blend-stock-scroll" role="region" aria-labelledby="stock-results-heading" tabindex="0">
+                        @if (StockMode == "StraightLine")
+                        {
+                            @if (StraightStock.Count == 0 && Busy) { <p class="muted blend-stock-empty" role="status">Loading stock...</p> }
+                            else if (StraightStock.Count == 0 && Error is null) { <p class="muted blend-stock-empty">No stock found.</p> }
+                            else if (StraightStock.Count > 0) { <table class="data-table fit-grid"><thead><tr><th>Box no</th><th>Sale date</th><th>Lot</th><th>Invoice</th><th>Grade</th><th>Standard</th><th>Garden mark</th><th class="num">Packs</th><th class="num">Net</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th><th></th></tr></thead><tbody>
+                                @foreach (var s in StraightStock) { <tr @key="s.Id"><td>@s.BoxNo</td><td>@FormatDate(s.SaleDate)</td><td>@s.LotNo</td><td>@s.Invoice</td><td>@s.Grade</td><td>@s.Standard</td><td>@s.GardenMark</td><td class="num">@FormatAmount(s.Packs)</td><td class="num">@FormatAmount(s.NetWeight)</td><td class="num">@FormatAmount(s.Qty)</td><td class="num">@FormatAmount(s.Rate)</td><td class="num">@FormatAmount(s.Value)</td><td class="row-actions"><div class="row-actions-wrap"><button class="button button-primary button-small" type="button" @onclick="() => BeginAddStraightAsync(s)" disabled="@Busy">Add</button></div></td></tr> }
+                            </tbody></table> }
+                        }
+                        else
+                        {
+                            @if (BalanceStock.Count == 0) { <p class="muted blend-stock-empty">No stock found.</p> }
+                            else { <table class="data-table fit-grid"><thead><tr><th>Blend</th><th>Status</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Value</th><th></th></tr></thead><tbody>
+                                @foreach (var s in BalanceStock) { <tr @key="s.Id"><td>@s.ItemName</td><td>@s.Status</td><td class="num">@FormatAmount(s.Rate)</td><td class="num">@FormatAmount(s.Qty)</td><td class="num">@FormatAmount(s.Value)</td><td class="row-actions"><div class="row-actions-wrap"><button class="button button-primary button-small" type="button" @onclick="() => BeginAddBalance(s)" disabled="@(Busy || s.IsClosed != 0 || Selected?.Id == s.StockItemId)">Add</button></div></td></tr> }
+                            </tbody></table> }
+                        }
+                    </div>
+                </section>
                 <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="BackToLines" disabled="@Busy">Back to lines</button></div>
             }
             else if (Dialog == DialogKind.AddStraight && StraightGroup is not null)

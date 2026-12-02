@@ -434,6 +434,15 @@ public partial class CreateBlend
         finally { Busy = false; }
     }
 
+    private async Task OpenStockAsync()
+    {
+        if (Busy || !CanEdit || Dialog != DialogKind.Lines || Selected is null) return;
+        StockMode = "StraightLine"; SearchBy = "BoxNo"; StockSearch = "";
+        StraightStock = []; BalanceStock = [];
+        BeginStock();
+        await SearchStockAsync();
+    }
+
     private void BeginStock() { if (Busy || !CanEdit) return; StraightGroup = null; BalanceTarget = null; ShowDialog(DialogKind.Stock); }
     private async Task StockKeyAsync(KeyboardEventArgs e) { if (e.Key == "Enter") await SearchStockAsync(); }
     private async Task SearchStockAsync()

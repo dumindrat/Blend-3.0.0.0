@@ -415,6 +415,18 @@ body.account-popup-content { min-width: 0; background: white; }
 .modal-heading .panel-kicker { display: inline-block; margin-bottom: 7px; padding: 4px 7px; border-radius: 5px; background: #e4e2ff; color: #413b9b; }
 .modal-heading .muted { margin-top: 6px; color: #59617b; }
 .modal-heading .icon-button { flex: 0 0 30px; }
+.blend-stock-dialog[open] { display: flex; height: min(90vh, 850px); height: min(90dvh, 850px); flex-direction: column; }
+.blend-stock-dialog > .modal-heading, .blend-stock-dialog > .alert, .blend-stock-dialog > .modal-actions { flex: 0 0 auto; }
+.blend-stock-filters { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.blend-stock-filters > div { width: 190px; max-width: 100%; }
+.modal-card .blend-stock-filters label { display: block; margin: 0 0 6px; color: #505a6f; font-size: 11px; font-weight: 600; }
+.blend-stock-filters .form-control { min-height: 37px; }
+.blend-stock-filters .button { min-width: 86px; }
+.blend-stock-results { display: flex; min-height: 180px; flex: 1 0 180px; flex-direction: column; margin-top: 24px; border: 1px solid #e9ebf2; border-radius: 9px; overflow: hidden; }
+.blend-stock-results-heading { flex: 0 0 auto; padding: 13px 16px; border-bottom: 1px solid #e9ebf2; background: #f8f9fc; }
+.blend-stock-results-heading h3 { margin: 0; color: #343c50; font-size: 13px; }
+.blend-stock-scroll { min-width: 0; }
+.blend-stock-empty { padding: 18px 16px; }
 .modal-summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .modal-summary > div { min-width: 0; padding: 8px 11px; border: 1px solid #dcdaf4; border-radius: 7px; background: #f3f2ff; }
 .modal-summary > div:nth-child(3n + 2) { border-color: #cbe9df; background: #edf9f4; }
