@@ -110,6 +110,11 @@ builder.Services.AddScoped<IBlendCreationService, BlendCreationService>();
 builder.Services.AddScoped<IPurchaseUploadLogService, PurchaseUploadLogService>();
 builder.Services.AddScoped<IPurchaseReportService, PurchaseReportService>();
 builder.Services.AddScoped<IPurchaseReportDataService, PurchaseReportDataService>();
+builder.Services.AddScoped<Blend.BusinessService.Reports.Blend.IBlendReportService, Blend.BusinessService.Reports.Blend.BlendReportService>();
+builder.Services.AddScoped<Blend.DataService.Reports.Blend.IBlendReportDataService, Blend.DataService.Reports.Blend.BlendReportDataService>();
+builder.Services.AddSingleton<BlendReportPdfService>();
+builder.Services.AddSingleton<BlendReportExcelService>();
+builder.Services.AddScoped<IBlendSheetReportService, BlendSheetReportService>();
 builder.Services.AddSingleton<SalesSummaryPdfService>();
 builder.Services.AddScoped<SalesSummaryReportService>(services =>
 {

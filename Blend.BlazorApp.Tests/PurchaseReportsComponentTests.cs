@@ -78,6 +78,8 @@ public sealed class PurchaseReportsComponentTests
         page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll("tbody tr").Count));
         page.FindAll("button").First(b => b.TextContent.Trim() == "Sale Summary").Click();
         page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Sale Summary options"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("report-options-drawer"));
         StringAssert.Contains(page.Find("dialog").TextContent, "11/18/2026");
         StringAssert.Contains(page.Find("dialog").TextContent, "Open the sale summary PDF with values in the report viewer");
         Assert.IsFalse(page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Generate report").HasAttribute("disabled"));
@@ -88,12 +90,16 @@ public sealed class PurchaseReportsComponentTests
 
         page.FindAll("button").Last(b => b.TextContent.Trim() == "Purchase Sheet").Click();
         page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Purchase Sheet options"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("report-options-drawer"));
         StringAssert.Contains(page.Find("dialog").TextContent, "11/19/2026");
         Assert.IsTrue(page.Find("dialog input[type=checkbox]").HasAttribute("checked"));
         page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Cancel").Click();
 
         page.FindAll("button").Last(b => b.TextContent.Trim() == "Canister Sheet").Click();
         page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Canister Sheet options"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("report-options-drawer"));
         StringAssert.Contains(page.Find("dialog").TextContent, "11/19/2026");
         StringAssert.Contains(page.Find("dialog").TextContent, "Open the canister sheet PDF");
         Assert.IsFalse(page.FindAll("dialog button").Single(b => b.TextContent.Trim() == "Generate report").HasAttribute("disabled"));
@@ -102,6 +108,8 @@ public sealed class PurchaseReportsComponentTests
 
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Advanced filter options").Click();
         page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll("#report-grade").Count));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("report-options-drawer"));
         foreach (var id in new[] { "report-from", "report-to", "report-grade", "report-standard", "report-sale-type", "report-broker-code" }) Assert.IsNotNull(page.Find("#" + id));
         Assert.AreEqual(0, page.FindAll("#report-output").Count);
         Assert.AreEqual("MS", page.Find("#report-sale-type").GetAttribute("value"));
@@ -114,6 +122,8 @@ public sealed class PurchaseReportsComponentTests
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Broker-wise purchases").Click();
         page.WaitForAssertion(() => Assert.AreEqual(2, fixture.Brokers.LastCompany));
         page.WaitForAssertion(() => StringAssert.Contains(page.Find("dialog").TextContent, "Broker-wise purchases"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("report-options-drawer"));
         StringAssert.Contains(page.Find("#report-broker").TextContent, "Broker");
         Assert.IsNotNull(page.Find("#report-from"));
         Assert.IsNotNull(page.Find("#report-to"));
@@ -198,6 +208,8 @@ public sealed class PurchaseReportsComponentTests
         using var fixture = new Fixture();
         var page = fixture.Context.RenderComponent<PurchaseReports>();
         page.WaitForAssertion(() => Assert.AreEqual(1, fixture.Purchases.Calls.Count));
+        Assert.IsNotNull(page.Find(".purchase-reports-header .purchase-report-search label[for='sale-search']"));
+        Assert.IsNotNull(page.Find(".purchase-reports-header .purchase-report-filters #sale-search"));
         page.Find("input[aria-label='Search sale date']").Input("  18/11  ");
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Search").Click();
         page.WaitForAssertion(() => Assert.AreEqual(2, fixture.Purchases.Calls.Count));
@@ -473,7 +485,7 @@ public sealed class PurchaseReportsComponentTests
             }
             _database.SaveChanges();
             Context.JSInterop.Mode = JSRuntimeMode.Loose;
-            Context.JSInterop.SetupModule("./Components/Pages/Buyers.razor.js").Mode = JSRuntimeMode.Loose;
+            Context.JSInterop.SetupModule("./Components/Pages/CreateBlend.razor.js").Mode = JSRuntimeMode.Loose;
             ReportModule = Context.JSInterop.SetupModule("./Components/Pages/PurchaseReports.razor.js");
             ReportModule.Mode = JSRuntimeMode.Loose;
             Context.Services.AddSingleton<IHostEnvironment>(new TestHostEnvironment { EnvironmentName = development ? Environments.Development : Environments.Production });

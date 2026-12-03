@@ -1,6 +1,44 @@
-.report-actions {
+.purchase-reports-header {
     flex-wrap: wrap;
-    padding: 16px 21px 0;
+    gap: 8px 16px;
+}
+
+.purchase-report-filters,
+.purchase-report-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.purchase-report-filters {
+    flex-wrap: wrap;
+    min-width: 0;
+}
+
+.purchase-report-search label {
+    white-space: nowrap;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.purchase-report-search .form-control {
+    width: 180px;
+    min-width: 0;
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 13px;
+}
+
+@media (max-width: 600px) {
+    .purchase-report-filters,
+    .purchase-report-search {
+        width: 100%;
+    }
+
+    .purchase-report-search .form-control {
+        flex: 1;
+        width: 0;
+    }
 }
 
 .notes-panel > .muted {
@@ -9,6 +47,10 @@
 
 .report-dialog {
     width: min(100%, 560px);
+}
+
+.report-dialog.report-options-drawer {
+    width: min(420px, 100%);
 }
 
 .report-broker-field {

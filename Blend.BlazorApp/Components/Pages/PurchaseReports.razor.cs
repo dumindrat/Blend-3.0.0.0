@@ -58,7 +58,7 @@ public partial class PurchaseReports
     {
         if (!OpenAfterRender) return;
         OpenAfterRender = false;
-        DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
+        DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
         DialogCallback ??= DotNetObjectReference.Create(this);
         if (Dialog is DialogKind.Summary or DialogKind.Sheet or DialogKind.Canister)
         {

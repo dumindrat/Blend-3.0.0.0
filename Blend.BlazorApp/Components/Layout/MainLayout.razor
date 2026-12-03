@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @using System.Security.Claims
 @using Blend.BlazorApp.Authentication
 @using Microsoft.EntityFrameworkCore
@@ -164,7 +164,7 @@
     private string ModuleStorageKey { get; set; } = "blend-active-module-none";
     private string CurrentPath => NavigationManager.ToBaseRelativePath(NavigationManager.Uri).Split('?', 2)[0];
     private bool IsAdminPage => CurrentPath.StartsWith("Admin/", StringComparison.OrdinalIgnoreCase);
-    private bool IsScrollableListPage => new[] { "/Operations/Blend", "/Operations/Purchase", "/Brokers", "/Buyers", "/TeaStandards", "/DocumentNumbers", "/BuyerContracts", "/Reports/Purchase" }.Any(IsMenuItemActive);
+    private bool IsScrollableListPage => new[] { "/Operations/Blend", "/Operations/Purchase", "/Brokers", "/Buyers", "/TeaStandards", "/DocumentNumbers", "/BuyerContracts", "/Reports/Purchase", "/Reports/Blend" }.Any(IsMenuItemActive);
     private bool IsMenuItemActive(string path) => string.Equals(CurrentPath.TrimEnd('/'), path.Trim('/'), StringComparison.OrdinalIgnoreCase);
     private static bool IsMasterDataItem(string path) => path.Trim('/') switch
     {
