@@ -46,11 +46,12 @@ public sealed class BlendSheetReportService(
         var rows = reports.GetBlendSheet(blendId);
         var header = reports.GetBlendSheetParam(blendId);
         if (rows.Count == 0 || header is null) throw new EmptyBlendReportException();
+        if (!options.Excel)
+            return pdf.GenerateBlendSheet(companyName, header, rows, printedBy, DateTimeOffset.UtcNow, dateFormat, options.WithValues);
+
         decimal? closedRate = null;
         if (header.IsClosed && decimal.TryParse(reports.GetBlendCanister(blendId).FirstOrDefault()?.Rate, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var rate))
             closedRate = rate;
-        return options.Excel
-            ? excel.GenerateBlendSheet(companyName, header, rows, closedRate, printedBy, DateTimeOffset.UtcNow, dateFormat, options.WithValues)
-            : pdf.GenerateBlendSheet(companyName, header, rows, closedRate, printedBy, DateTimeOffset.UtcNow, dateFormat, options.WithValues);
+        return excel.GenerateBlendSheet(companyName, header, rows, closedRate, printedBy, DateTimeOffset.UtcNow, dateFormat, options.WithValues);
     }
 }

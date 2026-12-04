@@ -9,7 +9,7 @@ namespace Blend.BlazorApp.Services;
 
 public sealed class BlendReportPdfService(IHostEnvironment environment)
 {
-    public byte[] GenerateBlendSheet(string? companyName, BlendSheetParam header, IReadOnlyList<BlendSheet> rows, decimal? closedRate, string printedBy, DateTimeOffset printedAt, string dateFormat, bool withValues)
+    public byte[] GenerateBlendSheet(string? companyName, BlendSheetParam header, IReadOnlyList<BlendSheet> rows, string printedBy, DateTimeOffset printedAt, string dateFormat, bool withValues)
     {
         Validate(printedBy, dateFormat);
         ArgumentNullException.ThrowIfNull(header);
@@ -18,7 +18,8 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
 
         var lines = rows.Where(row => row.ItemType == 1).ToArray();
         var balances = rows.Where(row => row.ItemType == 2).ToArray();
-        var summary = BlendSheetSummary.Create(header, rows, closedRate);
+        var otherItems = rows.Where(row => row.ItemType is not (1 or 2)).ToArray();
+        var summary = LegacyBlendSheetPdfSummary.Create(header, rows);
 
         QuestPDF.Settings.License = LicenseType.Evaluation;
         return Document.Create(document => document.Page(page =>
@@ -40,14 +41,14 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
                     row.RelativeItem().Column(middle =>
                     {
                         AddField(middle, "Completion", CompanyDateFormats.Format(header.DateOfCompletion, dateFormat));
-                        AddField(middle, "Export qty", FormatNumber(header.ExportQty));
-                        if (withValues) AddField(middle, "Average price", summary.AveragePrice.ToString("N4", CultureInfo.InvariantCulture));
+                        AddField(middle, "Export qty", header.ExportQty?.ToString(CultureInfo.InvariantCulture));
+                        if (withValues) AddField(middle, "Average price", summary.AveragePrice?.ToString(CultureInfo.InvariantCulture));
                     });
                     row.RelativeItem().Column(right =>
                     {
-                        AddField(right, "BG", FormatNumber(summary.Gain));
+                        AddField(right, "BG", summary.Gain?.ToString(CultureInfo.InvariantCulture));
                         AddField(right, "BB", FormatNumber(summary.BlendBalance));
-                        AddField(right, "BL", FormatNumber(summary.Loss));
+                        AddField(right, "BL", summary.Loss?.ToString(CultureInfo.InvariantCulture));
                         AddField(right, "Status", header.IsClosed ? "Closed" : header.TrialVersion);
                     });
                 });
@@ -56,6 +57,7 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
             {
                 AddSection(column, "Straight lines", lines, dateFormat, withValues);
                 AddSection(column, "Blend balance", balances, dateFormat, withValues);
+                AddSection(column, "Other items", otherItems, dateFormat, withValues);
                 column.Item().PaddingTop(8).Text(withValues
                     ? $"Total line qty: {FormatNumber(summary.LineQty)}   Total line value: {FormatNumber(summary.LineValue)}   Total balance qty: {FormatNumber(summary.BalanceQty)}   Total balance value: {FormatNumber(summary.BalanceValue)}"
                     : $"Total line qty: {FormatNumber(summary.LineQty)}   Total balance qty: {FormatNumber(summary.BalanceQty)}").Bold();
@@ -110,21 +112,27 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
         {
             table.ColumnsDefinition(columns =>
             {
-                columns.RelativeColumn(2); columns.RelativeColumn(); columns.RelativeColumn(); columns.RelativeColumn(); columns.RelativeColumn(2);
-                columns.RelativeColumn(); columns.RelativeColumn(); columns.RelativeColumn(); columns.RelativeColumn(); columns.RelativeColumn();
-                if (withValues) { columns.RelativeColumn(); columns.RelativeColumn(); }
+                columns.RelativeColumn(1.6f); columns.RelativeColumn(1.1f); columns.RelativeColumn(0.7f); columns.RelativeColumn(0.9f); columns.RelativeColumn(2.5f); columns.RelativeColumn(2);
+                columns.RelativeColumn(); columns.RelativeColumn(0.9f); columns.RelativeColumn(0.6f); columns.RelativeColumn(0.7f); columns.RelativeColumn();
+                if (withValues) { columns.RelativeColumn(); columns.RelativeColumn(1.5f); }
             });
             table.Header(header =>
             {
                 foreach (var name in withValues
-                                    ? new[] { "Item", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty", "Rate", "Value" }
-                                    : new[] { "Item", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty" }) Head(header, name);
+                                    ? new[] { "Item", "Broker", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty", "Rate", "Value" }
+                                    : new[] { "Item", "Broker", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty" })
+                    Head(header, name, name is "Packs" or "Net wt" or "Qty" or "Rate" or "Value");
             });
             foreach (var row in rows)
             {
-                Cell(table, row.ItemName); Cell(table, row.LotNo); Cell(table, row.Invoice);
-                Cell(table, $"{row.SaleCode} {CompanyDateFormats.Format(row.SaleDate, dateFormat)}".Trim());
+                var itemDetails = new List<string>();
+                if (!string.IsNullOrWhiteSpace(row.ItemName)) itemDetails.Add(row.ItemName);
+                if (!string.IsNullOrWhiteSpace(row.TeaCertificates)) itemDetails.Add($"Certificates: {row.TeaCertificates}");
+                if (row.ItemType is not (1 or 2)) itemDetails.Add($"Type: {row.ItemType}");
+                Cell(table, string.Join("\n", itemDetails)); Cell(table, row.BrokerCode); Cell(table, row.LotNo); Cell(table, row.Invoice);
+                Cell(table, $"{row.SaleCode} {CompanyDateFormats.Format(row.SaleDate, dateFormat)} {row.SaleType}".Trim());
                 Cell(table, row.GardenMark); Cell(table, row.Grade); Cell(table, row.Standard);
+
                 Cell(table, FormatNumber(row.Packs), true); Cell(table, FormatNumber(row.NetWeight), true);
                 Cell(table, FormatNumber(row.Qty), true);
                 if (withValues) { Cell(table, FormatNumber(row.Rate), true); Cell(table, FormatNumber(row.Value), true); }
@@ -132,8 +140,11 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
         });
     }
 
-    private static void Head(TableCellDescriptor header, string text) =>
-        header.Cell().Background(Colors.Grey.Lighten2).Padding(3).Text(text).Bold();
+    private static void Head(TableCellDescriptor header, string text, bool right = false)
+    {
+        var cell = header.Cell().Background(Colors.Grey.Lighten2).Padding(3);
+        (right ? cell.AlignRight() : cell.AlignLeft()).Text(text).Bold();
+    }
 
     private static void Cell(TableDescriptor table, string? text, bool right = false)
     {

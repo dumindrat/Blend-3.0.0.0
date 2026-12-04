@@ -2,7 +2,7 @@ using Blend.BusinessService.Reports.Blend;
 
 namespace Blend.BlazorApp.Services;
 
-// Mirrors the legacy blend sheet figures: closed blends use the stored balance and canister rate.
+// The Excel export follows the legacy POST calculations.
 public sealed record BlendSheetSummary(
     decimal LineQty, decimal LineValue, decimal BalanceQty, decimal BalanceValue,
     decimal BlendBalance, decimal AveragePrice, decimal Gain, decimal Loss)
@@ -20,5 +20,22 @@ public sealed record BlendSheetSummary(
         var average = header.IsClosed ? closedRate ?? 0m : totalQty == 0 ? 0m : (lineValue + balanceValue) / totalQty;
         return new(lineQty, lineValue, balanceQty, balanceValue, blendBalance, average,
             header.IsClosed ? header.BG ?? 0m : 0m, header.IsClosed ? header.BL ?? 0m : 0m);
+    }
+}
+
+public sealed record LegacyBlendSheetPdfSummary(
+    decimal LineQty, decimal LineValue, decimal BalanceQty, decimal BalanceValue,
+    decimal BlendBalance, decimal? AveragePrice, decimal? Gain, decimal? Loss)
+{
+    public static LegacyBlendSheetPdfSummary Create(BlendSheetParam header, IReadOnlyList<BlendSheet> rows)
+    {
+        ArgumentNullException.ThrowIfNull(header);
+        ArgumentNullException.ThrowIfNull(rows);
+        var lines = rows.Where(row => row.ItemType == 1).ToArray();
+        var balances = rows.Where(row => row.ItemType == 2).ToArray();
+        var lineQty = lines.Sum(row => row.Qty);
+        var balanceQty = balances.Sum(row => row.Qty);
+        return new(lineQty, lines.Sum(row => row.Value), balanceQty, balances.Sum(row => row.Value),
+            header.BB ?? lineQty + balanceQty - (header.ExportQty ?? 0m), header.ClosedRate, header.BG, header.BL);
     }
 }
