@@ -22,13 +22,15 @@ public partial class BlendReports
     private string? CompanyName, Error, DialogError;
     private string Search = "", DateFormat = CompanyDateFormats.MonthFirst;
     private int ContractId, StandardId;
-    private bool Loading = true, Busy, CanView, CanPrint, WithValues = true, Download, OpenAfterRender;
+    private bool Loading = true, Busy, CanView, CanPrint, WithValues = true, OpenAfterRender;
+    private string Output = "pdf";
     private DialogKind Dialog;
     private BlendRecord? SelectedBlend;
     private ElementReference DialogElement;
     private IJSObjectReference? ReportModule, DialogModule;
     private DotNetObjectReference<BlendReports>? DialogCallback;
-    private string? ButtonTitle => !CanPrint ? "Your role does not have the Blend Reports Print permission." : !Environment.IsDevelopment() ? "PDF reports are available only in Development." : null;
+    private string? PermissionReason => CanPrint ? null : "Your role does not have the Blend Reports Print permission.";
+    private string? ButtonTitle => PermissionReason ?? (!Environment.IsDevelopment() ? "PDF reports are available only in Development." : null);
 
     protected override async Task OnInitializedAsync()
     {
@@ -58,7 +60,7 @@ public partial class BlendReports
     {
         if (!OpenAfterRender) return;
         OpenAfterRender = false;
-        DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
+        DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
         DialogCallback ??= DotNetObjectReference.Create(this);
         await DialogModule.InvokeVoidAsync("show", DialogElement, DialogCallback, nameof(CancelFromDialogAsync));
     }
@@ -173,7 +175,7 @@ public partial class BlendReports
             if (!CanPrint) { Error = "Your role no longer has the Blend Reports Print permission."; return; }
             SelectedBlend = blend;
             WithValues = true;
-            Download = !Environment.IsDevelopment();
+            Output = Environment.IsDevelopment() ? "pdf" : "excel";
             DialogError = null;
             Dialog = DialogKind.Options;
             OpenAfterRender = true;
@@ -195,8 +197,17 @@ public partial class BlendReports
         DialogError = null;
     }
 
-    private Task PrintOptionsAsync() =>
-        SelectedBlend is null ? Task.CompletedTask : GenerateAsync(SelectedBlend, BlendReportKind.BlendSheet, new BlendReportOptions(WithValues, Download));
+    private Task PrintOptionsAsync()
+    {
+        if (SelectedBlend is null) return Task.CompletedTask;
+        if (Output is not ("pdf" or "excel"))
+        {
+            Logger.LogWarning("Invalid Blend Sheet output selected for {CompanyId}", CompanyId);
+            DialogError = "Select a valid report output.";
+            return Task.CompletedTask;
+        }
+        return GenerateAsync(SelectedBlend, BlendReportKind.BlendSheet, new BlendReportOptions(WithValues, Output == "excel"));
+    }
 
     private async Task GenerateAsync(BlendRecord blend, BlendReportKind kind, BlendReportOptions options)
     {

@@ -43,24 +43,23 @@ else
                 @foreach (var blend in Items)
                 {
                     <tr @key="blend.Id"><td>@blend.BlendNo</td><td>@blend.ContractName</td><td>@blend.StandardName</td><td>@CompanyDateFormats.Format(blend.DateOfCompletion, DateFormat)</td><td>@blend.CloseStatus</td><td>@CompanyDateFormats.Format(blend.ModifiedDate, DateFormat) @blend.ModifiedUser</td><td class="row-actions purchase-sale-actions">
-                        <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanPrint || !Environment.IsDevelopment())" title="@ButtonTitle" @onclick="() => GenerateAsync(blend, BlendReportKind.BlendSheet, new BlendReportOptions())">Blend Sheet</button>
+                        <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanPrint)" title="@PermissionReason" @onclick="() => OpenOptionsAsync(blend)">Blend Sheet</button>
                         <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanPrint || !Environment.IsDevelopment())" title="@ButtonTitle" @onclick="() => GenerateAsync(blend, BlendReportKind.Canister, new BlendReportOptions())">Canister Sheet</button>
-                        <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanPrint)" title="@(CanPrint ? "Blend sheet options" : ButtonTitle)" @onclick="() => OpenOptionsAsync(blend)">Options</button>
                     </td></tr>
                 }
             </tbody></table></div>
         }
     </section>
-    <dialog @ref="DialogElement" class="modal-card report-dialog" aria-labelledby="blend-report-dialog-title">
+    <dialog @ref="DialogElement" class="modal-card report-dialog @(Dialog == DialogKind.Options ? "blend-editor-drawer blend-form-drawer report-options-drawer" : null)" aria-labelledby="blend-report-dialog-title">
         @if (Dialog == DialogKind.Options && SelectedBlend is not null)
         {
-            <div class="modal-heading"><h2 id="blend-report-dialog-title">Print options</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseDialogAsync">&times;</button></div>
+            <div class="modal-heading"><h2 id="blend-report-dialog-title">Blend Sheet options</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseDialogAsync">&times;</button></div>
             <dl class="modal-summary" aria-label="Blend details"><div><dt>Blend no</dt><dd>@SelectedBlend.BlendNo</dd></div></dl>
-            <label class="report-checkbox"><input type="checkbox" @bind="WithValues" /> With values</label>
-            <label class="report-checkbox"><input type="checkbox" @bind="Download" /> Download as Excel workbook (.xlsx)</label>
-            <p class="muted">@(Download ? "The blend sheet is downloaded as an Excel workbook." : Environment.IsDevelopment() ? "The blend sheet opens as a PDF in the report viewer." : "PDF reports are available only in Development. Select Download to get an Excel workbook.")</p>
+            <label class="report-checkbox"><input type="checkbox" @bind="WithValues" /> Include values</label>
+            <label for="blend-report-output">Output</label><select id="blend-report-output" class="form-control" @bind="Output"><option value="excel">Excel workbook (.xlsx)</option><option value="pdf" disabled="@(!Environment.IsDevelopment())">PDF viewer (Development only)</option></select>
+            <p class="muted">@(Output == "pdf" ? "Open the blend sheet PDF in the report viewer." : $"Download the blend sheet as an Excel workbook {(WithValues ? "with" : "without")} values.")</p>
             @if (DialogError is not null) { <div class="alert alert-error" role="alert">@DialogError</div> }
-            <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="CloseDialogAsync" disabled="@Busy">Cancel</button><button class="button button-primary" type="button" @onclick="PrintOptionsAsync" disabled="@(Busy || !CanPrint || (!Download && !Environment.IsDevelopment()))">@(Busy ? "Generating..." : "Print")</button></div>
+            <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="CloseDialogAsync" disabled="@Busy">Cancel</button><button class="button button-primary" type="button" @onclick="PrintOptionsAsync" disabled="@(Busy || !CanPrint || (Output == "pdf" && !Environment.IsDevelopment()))" title="@(PermissionReason ?? (Output == "pdf" && !Environment.IsDevelopment() ? "PDF reports are available only in Development." : null))">@(Busy ? "Generating..." : "Generate report")</button></div>
         }
     </dialog>
 }

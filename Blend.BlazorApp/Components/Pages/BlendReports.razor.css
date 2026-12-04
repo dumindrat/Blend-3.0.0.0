@@ -1,0 +1,13 @@
+.report-dialog.report-options-drawer {
+    width: min(420px, 100%);
+}
+
+.report-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.report-dialog > label:not(.report-checkbox) {
+    display: block;
+}
