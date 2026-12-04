@@ -25,7 +25,8 @@ public sealed record BlendSheetSummary(
 
 public sealed record LegacyBlendSheetPdfSummary(
     decimal LineQty, decimal LineValue, decimal BalanceQty, decimal BalanceValue,
-    decimal BlendBalance, decimal? AveragePrice, decimal? Gain, decimal? Loss)
+    decimal BlendBalance, decimal? AveragePrice, decimal? Gain, decimal? Loss,
+    decimal TotalPacks, decimal TotalNetWeight, decimal? PackingAverage)
 {
     public static LegacyBlendSheetPdfSummary Create(BlendSheetParam header, IReadOnlyList<BlendSheet> rows)
     {
@@ -35,7 +36,11 @@ public sealed record LegacyBlendSheetPdfSummary(
         var balances = rows.Where(row => row.ItemType == 2).ToArray();
         var lineQty = lines.Sum(row => row.Qty);
         var balanceQty = balances.Sum(row => row.Qty);
+        var packingRows = lines.Concat(balances).ToArray();
+        var totalPacks = packingRows.Sum(row => row.Packs);
+        var totalNetWeight = packingRows.Sum(row => row.NetWeight);
         return new(lineQty, lines.Sum(row => row.Value), balanceQty, balances.Sum(row => row.Value),
-            header.BB ?? lineQty + balanceQty - (header.ExportQty ?? 0m), header.ClosedRate, header.BG, header.BL);
+            header.BB ?? lineQty + balanceQty - (header.ExportQty ?? 0m), header.ClosedRate, header.BG, header.BL,
+            totalPacks, totalNetWeight, totalPacks == 0 ? null : totalNetWeight / totalPacks);
     }
 }

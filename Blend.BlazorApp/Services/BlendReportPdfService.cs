@@ -9,6 +9,10 @@ namespace Blend.BlazorApp.Services;
 
 public sealed class BlendReportPdfService(IHostEnvironment environment)
 {
+    private static readonly float[] BlendSheetColumnWidths = [2.3f, 0.8f, 0.7f, 0.9f, 1.8f, 2f, 1f, 0.9f, 0.6f, 0.7f, 1f, 1f, 1.5f];
+    private const int SummaryStartColumn = 6;
+    private const int QuantityColumn = 10;
+
     public byte[] GenerateBlendSheet(string? companyName, BlendSheetParam header, IReadOnlyList<BlendSheet> rows, string printedBy, DateTimeOffset printedAt, string dateFormat, bool withValues)
     {
         Validate(printedBy, dateFormat);
@@ -46,21 +50,17 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
                     });
                     row.RelativeItem().Column(right =>
                     {
-                        AddField(right, "BG", summary.Gain?.ToString(CultureInfo.InvariantCulture));
-                        AddField(right, "BB", FormatNumber(summary.BlendBalance));
-                        AddField(right, "BL", summary.Loss?.ToString(CultureInfo.InvariantCulture));
-                        AddField(right, "Status", header.IsClosed ? "Closed" : header.TrialVersion);
+                        AddStatusBadge(right, header.IsClosed ? "Closed" : header.TrialVersion);
                     });
                 });
             });
             page.Content().Column(column =>
             {
                 AddSection(column, "Straight lines", lines, dateFormat, withValues);
-                AddSection(column, "Blend balance", balances, dateFormat, withValues);
+                AddSection(column, "Blend balance", balances, dateFormat, withValues, blankBalanceHeadings: true);
                 AddSection(column, "Other items", otherItems, dateFormat, withValues);
-                column.Item().PaddingTop(8).Text(withValues
-                    ? $"Total line qty: {FormatNumber(summary.LineQty)}   Total line value: {FormatNumber(summary.LineValue)}   Total balance qty: {FormatNumber(summary.BalanceQty)}   Total balance value: {FormatNumber(summary.BalanceValue)}"
-                    : $"Total line qty: {FormatNumber(summary.LineQty)}   Total balance qty: {FormatNumber(summary.BalanceQty)}").Bold();
+                AddSummary(column, header, summary, withValues);
+                AddExporterDeclaration(column);
             });
             AddFooter(page, printedBy, printedAt);
         })).GeneratePdf();
@@ -104,7 +104,7 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
         if (!CompanyDateFormats.IsSupported(dateFormat)) throw new ArgumentOutOfRangeException(nameof(dateFormat));
     }
 
-    private static void AddSection(ColumnDescriptor column, string title, IReadOnlyList<BlendSheet> rows, string dateFormat, bool withValues)
+    private static void AddSection(ColumnDescriptor column, string title, IReadOnlyList<BlendSheet> rows, string dateFormat, bool withValues, bool blankBalanceHeadings = false)
     {
         if (rows.Count == 0) return;
         column.Item().PaddingTop(6).Text(title).Bold().FontSize(10);
@@ -112,16 +112,15 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
         {
             table.ColumnsDefinition(columns =>
             {
-                columns.RelativeColumn(1.6f); columns.RelativeColumn(1.1f); columns.RelativeColumn(0.7f); columns.RelativeColumn(0.9f); columns.RelativeColumn(2.5f); columns.RelativeColumn(2);
-                columns.RelativeColumn(); columns.RelativeColumn(0.9f); columns.RelativeColumn(0.6f); columns.RelativeColumn(0.7f); columns.RelativeColumn();
-                if (withValues) { columns.RelativeColumn(); columns.RelativeColumn(1.5f); }
+                var count = withValues ? BlendSheetColumnWidths.Length : QuantityColumn + 1;
+                for (var index = 0; index < count; index++) columns.RelativeColumn(BlendSheetColumnWidths[index]);
             });
             table.Header(header =>
             {
-                foreach (var name in withValues
+                foreach (var (name, index) in (withValues
                                     ? new[] { "Item", "Broker", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty", "Rate", "Value" }
-                                    : new[] { "Item", "Broker", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty" })
-                    Head(header, name, name is "Packs" or "Net wt" or "Qty" or "Rate" or "Value");
+                                    : new[] { "Item", "Broker", "Lot", "Invoice", "Sale", "Garden mark", "Grade", "Standard", "Packs", "Net wt", "Qty" }).Select((name, index) => (name, index)))
+                    Head(header, blankBalanceHeadings && index is >= 1 and <= 7 ? string.Empty : name, name is "Packs" or "Net wt" or "Qty" or "Rate" or "Value");
             });
             foreach (var row in rows)
             {
@@ -138,6 +137,71 @@ public sealed class BlendReportPdfService(IHostEnvironment environment)
                 if (withValues) { Cell(table, FormatNumber(row.Rate), true); Cell(table, FormatNumber(row.Value), true); }
             }
         });
+    }
+
+    private static void AddSummary(ColumnDescriptor column, BlendSheetParam header, LegacyBlendSheetPdfSummary summary, bool withValues)
+    {
+        var beforeSummary = BlendSheetColumnWidths.Take(SummaryStartColumn).Sum();
+        var descriptionWidth = BlendSheetColumnWidths.Skip(SummaryStartColumn).Take(QuantityColumn - SummaryStartColumn).Sum();
+        var summaryWidth = descriptionWidth + BlendSheetColumnWidths[QuantityColumn] + (withValues ? BlendSheetColumnWidths[11] + BlendSheetColumnWidths[12] : 0);
+        column.Item().PaddingTop(8).ShowEntire().Row(row =>
+        {
+            row.RelativeItem(beforeSummary).AlignRight().PaddingRight(8).Column(packing =>
+            {
+                AddField(packing, "Packing Avg", FormatNumber(summary.PackingAverage));
+                AddField(packing, "Total No of Chest", FormatNumber(summary.TotalPacks));
+            });
+            row.RelativeItem(summaryWidth).Border(1).BorderColor(Colors.Grey.Darken1).Column(box =>
+            {
+                box.Item().Padding(4).Text("Summary").Bold().FontSize(10);
+                box.Item().Table(table =>
+                {
+                    table.ColumnsDefinition(columns =>
+                    {
+                        columns.RelativeColumn(descriptionWidth);
+                        columns.RelativeColumn(BlendSheetColumnWidths[QuantityColumn]);
+                        if (withValues) { columns.RelativeColumn(BlendSheetColumnWidths[11]); columns.RelativeColumn(BlendSheetColumnWidths[12]); }
+                    });
+                    table.Header(head =>
+                    {
+                        Head(head, "Description");
+                        Head(head, "Qty", true);
+                        if (withValues) { Head(head, ""); Head(head, "Value", true); }
+                    });
+                    SummaryRow(table, "Total Line Qty", summary.LineQty, summary.LineValue, withValues);
+                    SummaryRow(table, "Blend Balance Used", summary.BalanceQty, summary.BalanceValue, withValues);
+                    SummaryRow(table, "Blend Gain Determined", summary.Gain, null, withValues);
+                    SummaryRow(table, "Blend Loss", summary.Loss, null, withValues);
+                    SummaryRow(table, "Total NetWeight & Values", summary.LineQty + summary.BalanceQty, summary.LineValue + summary.BalanceValue, withValues);
+                    SummaryRow(table, "Qty to be Exported", header.ExportQty, null, withValues);
+                    SummaryRow(table, "Blend Balance", summary.BlendBalance, null, withValues);
+                });
+            });
+        });
+    }
+
+    private static void AddStatusBadge(ColumnDescriptor column, string? status)
+    {
+        if (string.IsNullOrWhiteSpace(status)) return;
+        column.Item().PaddingTop(4).AlignLeft().Border(1).BorderColor(Colors.Blue.Darken2)
+            .Background(Colors.Blue.Lighten4).CornerRadius(10).PaddingHorizontal(8).PaddingVertical(3)
+            .Text(status).Bold().FontColor(Colors.Blue.Darken3);
+    }
+
+    private static void AddExporterDeclaration(ColumnDescriptor column)
+    {
+        column.Item().PaddingTop(12).ShowEntire().Column(declaration =>
+        {
+            declaration.Item().Text("We hereby declare that the particulars given above are true and correct");
+            declaration.Item().PaddingTop(8).Text("Signature of the Exporter :..........................................................................");
+        });
+    }
+
+    private static void SummaryRow(TableDescriptor table, string label, decimal? quantity, decimal? value, bool withValues)
+    {
+        Cell(table, label);
+        Cell(table, FormatNumber(quantity), true);
+        if (withValues) { Cell(table, null); Cell(table, FormatNumber(value), true); }
     }
 
     private static void Head(TableCellDescriptor header, string text, bool right = false)
