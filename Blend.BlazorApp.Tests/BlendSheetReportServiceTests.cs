@@ -32,17 +32,19 @@ public sealed class BlendSheetReportServiceTests
     {
         var reports = new FakeReports
         {
-            Header = new BlendSheetParam { IsClosed = isClosed, ExportQty = 1000m, ClosedRate = 17.125m, BB = 0m, BG = 2.125m, BL = 1.25m },
+            Header = new BlendSheetParam { IsClosed = isClosed, TrialVersion = "Trial", ExportQty = 1000m, ClosedRate = 17.125m, BB = 0m, BG = 2.125m, BL = 1.25m },
             Rows = [
-                new BlendSheet { ItemType = 1, Qty = 1250m, Value = 2500m, BrokerCode = "BROKER-X", TinNo = "TIN-X", TeaCertificates = "CERT-X", SaleType = "PRIVATE-X" },
+                new BlendSheet { ItemType = 1, Qty = 1250m, Value = 2500m, BrokerCode = "BRX", TinNo = "TIN-X", TeaCertificates = "CERT-X", SaleType = "PRIVATE-X" },
                 new BlendSheet { ItemType = 2, Qty = 100m, Value = 300m },
                 new BlendSheet { ItemType = 3, ItemName = "OTHER-X", Qty = 5000m, Value = 6000m }
             ]
         };
         using var document = PdfDocument.Open(Create(reports, Environments.Development).Generate(5, BlendReportKind.BlendSheet, "Company", 2, "user", CompanyDateFormats.MonthFirst));
         var text = string.Join("\n", document.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)));
-        foreach (var expected in new[] { "Average price: 17.125", "BG: 2.125", "BB: 0.00", "BL: 1.25", "Total line qty: 1,250.00", "Total line value: 2,500.00", "Total balance qty: 100.00", "Total balance value: 300.00", "BROKER-X", "CERT-X", "PRIVATE-X", "OTHER-X" })
+        foreach (var expected in new[] { "Average price: 17.125", isClosed ? "Closed" : "Trial", "Total Line Qty", "Blend Balance Used", "Blend Gain Determined", "Blend Loss", "Total NetWeight & Values", "Qty to be Exported", "Blend Balance", "1,250.00", "2,500.00", "100.00", "300.00", "1,350.00", "2,800.00", "BRX", "CERT-X", "PRIVATE-X", "OTHER-X" })
             StringAssert.Contains(text, expected);
+        foreach (var removedHeader in new[] { "BG:", "BB:", "BL:" })
+            Assert.IsFalse(text.Contains(removedHeader, StringComparison.Ordinal));
         Assert.AreEqual(0, reports.CanisterCalls);
     }
 
@@ -54,9 +56,28 @@ public sealed class BlendSheetReportServiceTests
         var reports = new FakeReports { Header = new BlendSheetParam { IsClosed = isClosed, ExportQty = 1000m } };
         using var document = PdfDocument.Open(Create(reports, Environments.Development).Generate(5, BlendReportKind.BlendSheet, "Company", 2, "user", CompanyDateFormats.MonthFirst));
         var text = string.Join("\n", document.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)));
-        StringAssert.Contains(text, "BB: 250.00");
+        StringAssert.Contains(text, "Blend Balance 250.00");
+        Assert.IsFalse(text.Contains("BB:", StringComparison.Ordinal));
         Assert.IsFalse(text.Contains("Average price: 2", StringComparison.Ordinal));
         Assert.AreEqual(0, reports.CanisterCalls);
+    }
+
+    [TestMethod]
+    public void BlendBalanceSectionOmitsMetadataHeadersButKeepsItsDataColumns()
+    {
+        var reports = new FakeReports
+        {
+            Rows = [
+                new BlendSheet { ItemType = 1, ItemName = "LINE", BrokerCode = "BR1", LotNo = "L1", Invoice = "I1", SaleCode = "S1", GardenMark = "G1", Grade = "GR1", Standard = "ST1" },
+                new BlendSheet { ItemType = 2, ItemName = "BAL", BrokerCode = "BR2", LotNo = "L2", Invoice = "I2", SaleCode = "S2", GardenMark = "G2", Grade = "GR2", Standard = "ST2" }
+            ]
+        };
+        using var document = PdfDocument.Open(Create(reports, Environments.Development).Generate(5, BlendReportKind.BlendSheet, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        var words = document.GetPages().SelectMany(page => page.GetWords()).ToArray();
+        foreach (var heading in new[] { "Broker", "Lot", "Invoice", "Sale", "Garden", "Grade", "Standard" })
+            Assert.AreEqual(1, words.Count(word => word.Text == heading), $"{heading} should be headed only in Straight lines.");
+        foreach (var value in new[] { "BR2", "L2", "I2", "S2", "G2", "GR2", "ST2" })
+            Assert.IsTrue(words.Any(word => word.Text == value), $"Blend balance data {value} should remain visible.");
     }
 
     [TestMethod]
@@ -111,11 +132,11 @@ public sealed class BlendSheetReportServiceTests
     {
         var reports = new FakeReports
         {
-            Rows = [new BlendSheet { ItemType = 1, ItemName = "ITEMX", BrokerCode = "BROKERX", TinNo = "TINX", LotNo = "LOTX", Invoice = "INVX", SaleCode = "SALEX", GardenMark = "GARDENX", Grade = "GRADEX", Standard = "STDX", Packs = 11.11m, NetWeight = 22.22m, Qty = 33.33m, Rate = 44.44m, Value = 55.55m }]
+            Rows = [new BlendSheet { ItemType = 1, ItemName = "ITEMX", BrokerCode = "BRX", TinNo = "TINX", LotNo = "LOTX", Invoice = "INVX", SaleCode = "SALEX", GardenMark = "GARDENX", Grade = "GRADEX", Standard = "STDX", Packs = 11.11m, NetWeight = 22.22m, Qty = 33.33m, Rate = 44.44m, Value = 55.55m }]
         };
         using var document = PdfDocument.Open(Create(reports, Environments.Development).Generate(5, BlendReportKind.BlendSheet, "Company", 2, "user", CompanyDateFormats.MonthFirst, new BlendReportOptions(withValues)));
         var words = document.GetPage(1).GetWords().ToArray();
-        foreach (var (header, value) in new[] { ("Item", "ITEMX"), ("Broker", "BROKERX"), ("Lot", "LOTX"), ("Invoice", "INVX"), ("Sale", "SALEX"), ("Garden", "GARDENX"), ("Grade", "GRADEX"), ("Standard", "STDX") })
+        foreach (var (header, value) in new[] { ("Item", "ITEMX"), ("Broker", "BRX"), ("Lot", "LOTX"), ("Invoice", "INVX"), ("Sale", "SALEX"), ("Garden", "GARDENX"), ("Grade", "GRADEX"), ("Standard", "STDX") })
         {
             var heading = words.Single(word => word.Text == header);
             var data = words.Single(word => word.Text == value);
@@ -129,12 +150,89 @@ public sealed class BlendSheetReportServiceTests
             var data = words.Where(word => word.Text == value).OrderByDescending(word => word.BoundingBox.Bottom).First();
             Assert.IsTrue(Math.Abs(heading.BoundingBox.Right - data.BoundingBox.Right) < 1.5, $"{header} should be right-aligned with {value}.");
         }
+        var item = words.Single(word => word.Text == "Item").BoundingBox.Left;
+        var broker = words.Single(word => word.Text == "Broker").BoundingBox.Left;
         var lot = words.Single(word => word.Text == "Lot").BoundingBox.Left;
         var invoice = words.Single(word => word.Text == "Invoice").BoundingBox.Left;
         var sale = words.Single(word => word.Text == "Sale").BoundingBox.Left;
         var garden = words.Single(word => word.Text == "Garden").BoundingBox.Left;
-        Assert.IsTrue(garden - sale > 2 * (invoice - lot));
-        Assert.IsTrue(garden - sale > 2 * (sale - invoice));
+        Assert.IsTrue(broker - item > 2 * (lot - broker), "Item should remain wider than the three-character Broker column.");
+        Assert.IsTrue(garden - sale > 2 * (invoice - lot), "Sale should have room for the added characters.");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void BoxedSummaryShowsRequestedFiguresAtEndOfReport(bool withValues)
+    {
+        var reports = new FakeReports
+        {
+            Header = new BlendSheetParam { ExportQty = 12.34m, BB = 3.45m, BG = 2.34m, BL = 1.23m },
+            Rows = [
+                new BlendSheet { ItemType = 1, Qty = 19.11m, Value = 12345.67m, Packs = 2m, NetWeight = 100m },
+                new BlendSheet { ItemType = 2, Qty = 7.22m, Value = 765.43m, Packs = 1m, NetWeight = 20m },
+                new BlendSheet { ItemType = 3, ItemName = "LASTITEM", Qty = 999m, Value = 999m, Packs = 50m, NetWeight = 500m }
+            ]
+        };
+        using var document = PdfDocument.Open(Create(reports, Environments.Development).Generate(5, BlendReportKind.BlendSheet, "Company", 2, "user", CompanyDateFormats.MonthFirst, new BlendReportOptions(withValues)));
+        var page = document.GetPage(document.NumberOfPages);
+        var words = page.GetWords().ToArray();
+        var reportText = string.Join(" ", words.Select(word => word.Text));
+        StringAssert.Contains(reportText, "We hereby declare that the particulars given above are true and correct");
+        StringAssert.Contains(reportText, "Signature of the Exporter");
+        Assert.IsTrue(reportText.IndexOf("correct", StringComparison.Ordinal) < reportText.IndexOf("Signature", StringComparison.Ordinal));
+        var summaryHeading = words.Single(word => word.Text == "Summary");
+        var packingLabel = words.Single(word => word.Text == "Packing");
+        var chestLabel = words.Single(word => word.Text.StartsWith("Chest", StringComparison.Ordinal));
+        var lastItem = words.Single(word => word.Text == "LASTITEM");
+        Assert.IsTrue(summaryHeading.BoundingBox.Top < lastItem.BoundingBox.Bottom);
+        Assert.IsTrue(packingLabel.BoundingBox.Right < summaryHeading.BoundingBox.Left);
+        Assert.IsTrue(chestLabel.BoundingBox.Right < summaryHeading.BoundingBox.Left);
+        StringAssert.Contains(string.Join(" ", words.Select(word => word.Text)), "40.00");
+        StringAssert.Contains(string.Join(" ", words.Select(word => word.Text)), "3.00");
+        var lastSummaryRow = words.Where(word => word.Text == "Balance" && word.BoundingBox.Top < summaryHeading.BoundingBox.Bottom).OrderBy(word => word.BoundingBox.Bottom).First();
+        var summaryWords = words.Where(word => word.BoundingBox.Top < summaryHeading.BoundingBox.Bottom && word.BoundingBox.Bottom >= lastSummaryRow.BoundingBox.Bottom - 1).ToArray();
+        Assert.IsTrue(summaryHeading.BoundingBox.Left > page.Width / 2, "The summary box should be on the right.");
+        var detailQty = words.Where(word => word.Text == "Qty" && word.BoundingBox.Bottom > summaryHeading.BoundingBox.Top).OrderByDescending(word => word.BoundingBox.Bottom).First();
+        var totalQty = summaryWords.Single(word => word.Text == "26.33");
+        Assert.IsTrue(Math.Abs(detailQty.BoundingBox.Right - totalQty.BoundingBox.Right) < 2, "The total quantity should align with the detail quantity column.");
+        if (withValues)
+        {
+            var detailValue = words.Where(word => word.Text == "Value" && word.BoundingBox.Bottom > summaryHeading.BoundingBox.Top).OrderByDescending(word => word.BoundingBox.Bottom).First();
+            var totalValue = summaryWords.Single(word => word.Text == "13,111.10");
+            Assert.IsTrue(Math.Abs(detailValue.BoundingBox.Right - totalValue.BoundingBox.Right) < 2, "The total value should align with the detail value column.");
+        }
+        foreach (var (label, quantity, value) in new[]
+        {
+            ("Line", "19.11", "12,345.67"), ("Used", "7.22", "765.43"),
+            ("Determined", "2.34", ""), ("Loss", "1.23", ""),
+            ("NetWeight", "26.33", "13,111.10"), ("Exported", "12.34", "")
+        })
+        {
+            var labelWord = words.Single(word => word.Text == label && word.BoundingBox.Top < summaryHeading.BoundingBox.Bottom);
+            var rowWords = words.Where(word => Math.Abs(word.BoundingBox.Bottom - labelWord.BoundingBox.Bottom) < 1).ToArray();
+            Assert.IsTrue(rowWords.Any(word => word.Text == quantity), $"{label} quantity is missing.");
+            if (withValues && value.Length != 0) Assert.IsTrue(rowWords.Any(word => word.Text == value), $"{label} value is missing.");
+        }
+        var blendBalance = words.Where(word => word.Text == "Balance" && word.BoundingBox.Top < summaryHeading.BoundingBox.Bottom).OrderBy(word => word.BoundingBox.Bottom).First();
+        Assert.IsTrue(words.Any(word => word.Text == "3.45" && Math.Abs(word.BoundingBox.Bottom - blendBalance.BoundingBox.Bottom) < 1));
+        if (!withValues)
+        {
+            Assert.IsFalse(words.Any(word => word.Text is "12,345.67" or "765.43" or "13,111.10"));
+        }
+    }
+
+    [TestMethod]
+    public void BlendSheetSummaryAndDeclarationFollowTheLastRowAcrossPages()
+    {
+        var reports = new FakeReports { Rows = Enumerable.Range(1, 150).Select(i => new BlendSheet { ItemType = 1, ItemName = $"ITEM{i:D3}", Qty = 1 }).ToArray() };
+        using var document = PdfDocument.Open(Create(reports, Environments.Development).Generate(5, BlendReportKind.BlendSheet, "Company", 2, "user", CompanyDateFormats.MonthFirst));
+        Assert.IsTrue(document.NumberOfPages > 1);
+        var pages = document.GetPages().Select(page => string.Join(" ", page.GetWords().Select(word => word.Text))).ToArray();
+        Assert.IsTrue(pages.Any(text => text.Contains("Summary", StringComparison.Ordinal)));
+        StringAssert.Contains(pages[^1], "We hereby declare that the particulars given above are true and correct");
+        StringAssert.Contains(pages[^1], "Signature of the Exporter");
+        Assert.IsTrue(string.Join(" ", pages).IndexOf("ITEM150", StringComparison.Ordinal) < string.Join(" ", pages).IndexOf("We hereby declare", StringComparison.Ordinal));
     }
 
     [TestMethod]
