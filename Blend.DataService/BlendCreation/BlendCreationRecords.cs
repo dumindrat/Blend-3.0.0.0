@@ -110,6 +110,25 @@ public sealed class BlendHeaderRecord
     public decimal ExportQty { get; set; }
 }
 
+public sealed class BlendCloseSummaryRecord
+{
+    public decimal? ExportQty { get; set; }
+    public decimal? LineQty { get; set; }
+    public decimal? Rate { get; set; }
+    public bool? IsClosed { get; set; }
+    public decimal? ClosedRate { get; set; }
+    public decimal? STDBB { get; set; }
+    public decimal? STDBG { get; set; }
+    public decimal? SiftedQty { get; set; }
+    public decimal? BL { get; set; }
+    public string? CloseDate { get; set; }
+    public bool? IsCancelRequest { get; set; }
+    public bool? IsShipment { get; set; }
+    public bool? IsConverted { get; set; }
+    public bool? IsPackGoodsCreate { get; set; }
+    public string? PackGoodsCreateDate { get; set; }
+}
+
 public sealed class BlendAllocationRecord
 {
     public string? BlendNo { get; set; }

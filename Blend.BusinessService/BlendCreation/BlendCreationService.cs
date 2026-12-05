@@ -41,6 +41,27 @@ public sealed class BlendCreationService : IBlendCreationService
         return _dataService.GetBlendInfo(id);
     }
 
+    public BlendTraceSummary GetBlendTraceSummary(long id)
+    {
+        ValidateId(id, nameof(id));
+        var closeInfo = _dataService.GetBlendCloseSummary(id);
+        var items = _dataService.GetBlendDetails(id);
+        static BlendTraceGroup Group(string name, IEnumerable<BlendDetailRecord> source)
+        {
+            var rows = source.ToArray();
+            return new(name, rows, rows.Sum(item => item.Qty), rows.Sum(item => item.Value));
+        }
+        // Preserve the legacy MS/OL predicate, including its operator precedence.
+        var groups = new[]
+        {
+            Group("MS-OL", items.Where(item => item.SaleType == "MS" || item.SaleType == "OL" && item.ItemType == "L")),
+            Group("PS", items.Where(item => item.SaleType == "PS" && item.ItemType == "L")),
+            Group("BL", items.Where(item => item.ItemType != "L"))
+        };
+        var allocations = _dataService.GetAllocations(id, "BB").Concat(_dataService.GetAllocations(id, "STDBG")).ToArray();
+        return new(closeInfo, groups, allocations);
+    }
+
     public IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsById(long id, string itemType)
     {
         ValidateId(id, nameof(id));

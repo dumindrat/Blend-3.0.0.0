@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using Blend.BlazorApp.Authentication;
+using Blend.BlazorApp.Services;
 using Blend.BusinessService.BlendCreation;
 using Blend.BusinessService.Contracts;
 using Blend.DataService.BlendCreation;
@@ -16,6 +17,7 @@ namespace Blend.BlazorApp.Components.Pages;
 public partial class CreateBlend
 {
     private const string PagePath = "/Operations/Blend";
+    private const string ReportsPath = "/Reports/Blend";
     private IReadOnlyList<BlendRecord> BlendItems = [];
     private IReadOnlyList<BuyerContract> ContractItems = [];
     private IReadOnlyList<BuyerContractDetail> StandardItems = [];
@@ -24,6 +26,7 @@ public partial class CreateBlend
     private IReadOnlyList<BlendStockRecord> BalanceStock = [];
     private BlendRecord? Selected;
     private BlendDetails? Details;
+    private BlendTraceSummary? TraceSummary;
     private BlendDetailRecord? RemoveTarget;
     private StraightLineStockGroup? StraightGroup;
     private BlendStockRecord? BalanceTarget;
@@ -33,7 +36,9 @@ public partial class CreateBlend
     private string? CompanyName, Error, PageError, Success, ManualBlendNo;
     private string Search = "", AppliedSearch = "all", DateFormat = CompanyDateFormats.MonthFirst;
     private string StockMode = "StraightLine", SearchBy = "BoxNo", StockSearch = "";
-    private bool Loading = true, Busy, Closing, CanView, CanCreate, CanEdit, CanDelete, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
+    private bool Loading = true, Busy, Closing, CanView, CanCreate, CanEdit, CanDelete, CanPrint, CanViewSummary, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
+    private int? MenuBlendId;
+    private IJSObjectReference? ReportModule;
     private decimal? Packs1, Qty1, Packs2, Qty2, BalanceQty;
     private DialogKind Dialog;
     private ElementReference DialogElement;
@@ -47,6 +52,7 @@ public partial class CreateBlend
         DialogKind.Delete => "Confirm deletion",
         DialogKind.TeaBoard => "Confirm blend status",
         DialogKind.Lines => "Blend lines",
+        DialogKind.Summary => $"Blend summary - {Selected?.BlendNo}",
         DialogKind.Remove => "Remove line",
         DialogKind.Stock => "Add lines",
         DialogKind.AddStraight => "Add straight line",
@@ -57,7 +63,10 @@ public partial class CreateBlend
     private PlannedLine PlannedRepeated => Plan(StraightGroup?.Repeated, Packs2, Qty2);
 
     private static string FormatAmount(decimal? value) => value?.ToString("N2", CultureInfo.InvariantCulture) ?? string.Empty;
+    private static string SummaryAmount(decimal? value, bool kilograms = false) => value is null ? "Not available" : FormatAmount(value) + (kilograms ? " kg" : "");
+    private static string SummaryFlag(bool? value) => value is null ? "Not available" : value.Value ? "Yes" : "No";
     private string FormatDate(string? value) => CompanyDateFormats.Format(value, DateFormat);
+    private string SummaryDate(string? value) => string.IsNullOrWhiteSpace(value) ? "Not available" : FormatDate(value);
 
     private PlannedLine Plan(StraightLineStockRecord? stock, decimal? packs, decimal? qty)
     {
@@ -111,6 +120,7 @@ public partial class CreateBlend
     {
         DialogCallback?.Dispose();
         if (DialogModule is not null) { try { await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
+                if (ReportModule is not null) { try { await ReportModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
     }
 
     private async Task<WorkingCompany?> GetCompanyAsync(ClaimsPrincipal user)
@@ -129,7 +139,8 @@ public partial class CreateBlend
 
     private async Task LoadPermissionsAsync(ClaimsPrincipal user, Guid companyId)
     {
-        if (user.IsInRole(BlendRoles.Admin)) { CanView = CanCreate = CanEdit = CanDelete = true; return; }
+        CanPrint = CanViewSummary = false;
+        if (user.IsInRole(BlendRoles.Admin)) { CanView = CanCreate = CanEdit = CanDelete = CanPrint = CanViewSummary = true; return; }
         var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         var roleIds = user.FindAll(BlendClaims.RoleId).Select(c => c.Value).Distinct(StringComparer.Ordinal).ToArray();
         var menus = await Database.MenuItems.AsNoTracking().Where(m => m.CompanyId == companyId).Select(m => new { m.Id, m.Path }).ToListAsync();
@@ -137,6 +148,10 @@ public partial class CreateBlend
         CanView = userId is not null && await Database.MenuItemRoles.AsNoTracking().AnyAsync(m => ids.Contains(m.MenuItemId) && roleIds.Contains(m.RoleId) && m.Role.CompanyId == companyId && Database.UserRoles.Any(r => r.UserId == userId && r.RoleId == m.RoleId));
         var keys = await Database.RoleOperations.AsNoTracking().Where(a => userId != null && roleIds.Contains(a.RoleId) && a.Role.CompanyId == companyId && Database.UserRoles.Any(r => r.UserId == userId && r.RoleId == a.RoleId) && ids.Contains(a.Operation.MenuItemId) && Database.MenuItemRoles.Any(m => m.MenuItemId == a.Operation.MenuItemId && m.RoleId == a.RoleId)).Select(a => a.Operation.Key).ToListAsync();
         CanCreate = keys.Contains("create", StringComparer.OrdinalIgnoreCase); CanEdit = keys.Contains("edit", StringComparer.OrdinalIgnoreCase); CanDelete = keys.Contains("delete", StringComparer.OrdinalIgnoreCase);
+        CanViewSummary = keys.Contains("print", StringComparer.OrdinalIgnoreCase);
+        // Download reuses the Blend Reports Print permission.
+        var reportIds = menus.Where(m => string.Equals(m.Path.TrimEnd('/'), ReportsPath, StringComparison.OrdinalIgnoreCase)).Select(m => m.Id).ToArray();
+        CanPrint = userId is not null && await Database.RoleOperations.AsNoTracking().AnyAsync(a => roleIds.Contains(a.RoleId) && a.Role.CompanyId == companyId && a.Operation.Key.ToLower() == "print" && reportIds.Contains(a.Operation.MenuItemId) && Database.UserRoles.Any(r => r.UserId == userId && r.RoleId == a.RoleId) && Database.MenuItemRoles.Any(m => m.MenuItemId == a.Operation.MenuItemId && m.RoleId == a.RoleId));
     }
 
     private async Task<WorkingCompany?> CheckContextAsync(string? operation = null)
@@ -182,7 +197,7 @@ public partial class CreateBlend
         try
         {
             if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
-            Dialog = DialogKind.None; Selected = null; Details = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
+            Dialog = DialogKind.None; Selected = null; Details = null; TraceSummary = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
             FocusBlendNoAfterRender = false;
         }
         finally { Closing = false; }
@@ -396,6 +411,52 @@ public partial class CreateBlend
         finally { Busy = false; }
     }
 
+    private void ToggleMore(BlendRecord blend) { if (!Busy) MenuBlendId = MenuBlendId == blend.Id ? null : blend.Id; }
+    private void CloseMore() => MenuBlendId = null;
+    private void MoreKey(KeyboardEventArgs e) { if (e.Key == "Escape") MenuBlendId = null; }
+    private void MoreTeaBoard(BlendRecord blend) { MenuBlendId = null; BeginTeaBoard(blend); }
+
+    private async Task OpenSummaryAsync(BlendRecord blend)
+    {
+        MenuBlendId = null;
+        if (Busy) return;
+        Busy = true;
+        try
+        {
+            var company = await CheckContextAsync(); if (company is null) return;
+            if (!CanViewSummary) { Error = "Your role no longer has the Create Blend Print permission."; return; }
+            Selected = blend;
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) { Selected = null; return; }
+            TraceSummary = Blends.GetBlendTraceSummary(owned.Id);
+            OpenDialog(DialogKind.Summary);
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { Selected = null; TraceSummary = null; ReportFailure(ex, "load the blend summary"); }
+        finally { Busy = false; }
+    }
+
+    private async Task DownloadAsync(BlendRecord blend)
+    {
+        MenuBlendId = null;
+        if (Busy) return;
+        Busy = true;
+        Error = Success = null;
+        try
+        {
+            var company = await CheckContextAsync(); if (company is null) return;
+            if (!CanPrint) { Error = "Your role no longer has the Blend Reports Print permission."; return; }
+            var printedBy = await GetUserAsync(); if (printedBy is null) return;
+            var blendId = blend.Id;
+            var document = await Task.Run(() => BlendReports.Generate(blendId, BlendReportKind.BlendSheet, company.Name, company.MappingId, printedBy, company.DateFormat, new BlendReportOptions(true, true)));
+            ReportModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/BlendReports.razor.js");
+            await ReportModule.InvokeVoidAsync("downloadExcel", blend.BlendNo, document);
+            Success = $"Blend {blend.BlendNo} sheet downloaded.";
+        }
+        catch (BlendNotInCompanyException ex) { Error = ex.Message; }
+        catch (EmptyBlendReportException ex) { Error = ex.Message; }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or JSException) { Logger.LogError(ex, "Unable to download blend sheet"); Error = "The blend sheet could not be downloaded. Please try again."; }
+        finally { Busy = false; }
+    }
+
     private async Task OpenLinesAsync(BlendRecord blend)
     {
         if (Busy) return;
@@ -559,5 +620,5 @@ public partial class CreateBlend
         public decimal? ExportQty { get; set; }
         public DateTime? CompletionDate { get; set; } = DateTime.Today;
     }
-    private enum DialogKind { None, Blend, Delete, TeaBoard, Lines, Remove, Stock, AddStraight, AddBalance }
+    private enum DialogKind { None, Blend, Delete, TeaBoard, Lines, Summary, Remove, Stock, AddStraight, AddBalance }
 }

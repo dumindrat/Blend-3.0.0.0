@@ -4,6 +4,7 @@
 @attribute [Authorize(Policy = "PasswordChangeComplete")]
 @using System.Globalization
 @using Blend.BlazorApp.Authentication
+@using Blend.BlazorApp.Services
 @using Blend.BusinessService.BlendCreation
 @using Blend.BusinessService.Contracts
 @using Blend.BusinessService.Documents
@@ -13,6 +14,7 @@
 @inject IBlendCreationService Blends
 @inject IContractService Contracts
 @inject IDocumentService Documents
+@inject IBlendSheetReportService BlendReports
 @inject ILogger<CreateBlend> Logger
 @inject IJSRuntime JS
 
@@ -52,16 +54,29 @@ else
                         <div class="blend-list__actions" role="group" aria-label="Actions for blend @blend.BlendNo">
                             <button class="button button-quiet button-small" type="button" @onclick="() => BeginEdit(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Edit</button>
                             <button class="button button-quiet button-small" type="button" @onclick="() => OpenLinesAsync(blend)" disabled="@Busy">Lines</button>
-                            @if (blend.IsTeaBoardEnabled) { <button class="button button-quiet button-small blend-status-button" type="button" @onclick="() => BeginTeaBoard(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed)">Trial enable</button> }
-                            else { <button class="button button-quiet button-small blend-status-button" type="button" @onclick="() => BeginTeaBoard(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Production enable</button> }
                             <button class="button button-danger-quiet button-small" type="button" @onclick="() => BeginDelete(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed || blend.LineQty > 0)">Delete</button>
+                            <div class="blend-more" @onkeydown="MoreKey">
+                                <button class="button button-quiet button-small blend-more__toggle" type="button" aria-haspopup="menu" aria-expanded="@(MenuBlendId == blend.Id ? "true" : "false")" @onclick="() => ToggleMore(blend)" disabled="@Busy">More</button>
+                                @if (MenuBlendId == blend.Id)
+                                {
+                                    <div class="blend-more__backdrop" @onclick="CloseMore"></div>
+                                    <div class="blend-more__menu" role="menu" aria-label="More actions for blend @blend.BlendNo">
+                                        @if (blend.IsTeaBoardEnabled) { <button class="blend-more__item" role="menuitem" type="button" @onclick="() => MoreTeaBoard(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed)">Trial enable</button> }
+                                        else { <button class="blend-more__item" role="menuitem" type="button" @onclick="() => MoreTeaBoard(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Production enable</button> }
+                                        <hr class="blend-more__separator" role="separator" />
+                                        <button class="blend-more__item" role="menuitem" type="button" @onclick="() => DownloadAsync(blend)" disabled="@(Busy || !CanPrint)" title="@(CanPrint ? null : "Requires the Blend Reports Print permission.")">Download</button>
+                                        <button class="blend-more__item" role="menuitem" type="button" @onclick="() => OpenSummaryAsync(blend)" disabled="@(Busy || !CanViewSummary)" title="@(CanViewSummary ? null : "Requires the Create Blend Print permission.")">View Summary</button>
+                                        <button class="blend-more__item" role="menuitem" type="button" disabled="disabled" aria-disabled="true" title="Coming soon">Stores Instruction<span class="blend-more__badge">Soon</span></button>
+                                    </div>
+                                }
+                            </div>
                         </div>
                     </li>
                 }
             </ul></div>
         }
     </section>
-    <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null) @(Dialog is DialogKind.Blend or DialogKind.Lines or DialogKind.Stock ? "blend-editor-drawer" : null) @(Dialog == DialogKind.Lines ? "blend-lines-drawer" : null) @(Dialog == DialogKind.Blend ? "blend-form-drawer" : null)" aria-labelledby="blend-dialog-title">
+    <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null) @(Dialog is DialogKind.Blend or DialogKind.Lines or DialogKind.Stock ? "blend-editor-drawer" : null) @(Dialog == DialogKind.Lines ? "blend-lines-drawer" : null) @(Dialog == DialogKind.Blend ? "blend-form-drawer" : null) @(Dialog == DialogKind.Summary ? "blend-editor-drawer blend-summary-drawer" : null)" aria-labelledby="blend-dialog-title">
         @if (Dialog != DialogKind.None)
         {
             <div class="modal-heading"><h2 id="blend-dialog-title">@DialogTitle</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseDialogAsync" disabled="@(Busy || Closing)">&times;</button></div>
@@ -80,6 +95,49 @@ else
                     <div><label for="blend-date">Date of completion</label><InputDate id="blend-date" class="form-control" @bind-Value="Form.CompletionDate" /></div>
                 </fieldset>
                 <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="CloseDialogAsync" disabled="@(Busy || Closing)">Cancel</button><button class="button button-primary" type="submit" disabled="@(Busy || Closing)">Save blend</button></div></EditForm>
+            }
+            else if (Dialog == DialogKind.Summary && Selected is not null && TraceSummary is not null)
+            {
+                var info = TraceSummary.CloseInfo;
+                <section class="blend-trace-section" aria-labelledby="blend-trace-info">
+                    <h3 id="blend-trace-info">Summary</h3>
+                    @if (info is null) { <p class="muted">Close information is not available for this blend.</p> }
+                    else
+                    {
+                        <dl class="blend-trace-info">
+                            <div><dt>Export Qty</dt><dd>@SummaryAmount(info.ExportQty, true)</dd></div>
+                            <div><dt>Total Blend Qty</dt><dd>@SummaryAmount(info.LineQty, true)</dd></div>
+                            <div><dt>Rate</dt><dd>@SummaryAmount(info.Rate)</dd></div>
+                            <div><dt>Blend Closed</dt><dd>@SummaryFlag(info.IsClosed ?? Selected.IsClosed)</dd></div>
+                            <div><dt>Closed Rate</dt><dd>@SummaryAmount(info.ClosedRate)</dd></div>
+                            <div><dt>STDBB</dt><dd>@SummaryAmount(info.STDBB, true)</dd></div>
+                            <div><dt>STDBG</dt><dd>@SummaryAmount(info.STDBG, true)</dd></div>
+                            <div><dt>SIFTED</dt><dd>@SummaryAmount(info.SiftedQty, true)</dd></div>
+                            <div><dt>Blend Loss</dt><dd>@SummaryAmount(info.BL, true)</dd></div>
+                            <div><dt>Close Date</dt><dd>@SummaryDate(info.CloseDate)</dd></div>
+                            <div><dt>Requested to Reverse the blend</dt><dd>@SummaryFlag(info.IsCancelRequest)</dd></div>
+                            <div><dt>Shipment done</dt><dd>@SummaryFlag(info.IsShipment)</dd></div>
+                            <div><dt>Rate Converted</dt><dd>@SummaryFlag(info.IsConverted)</dd></div>
+                            <div><dt>PackGoods Created</dt><dd>@SummaryFlag(info.IsPackGoodsCreate)</dd></div>
+                            <div><dt>PackGoods Created Date</dt><dd>@SummaryDate(info.PackGoodsCreateDate)</dd></div>
+                        </dl>
+                    }
+                </section>
+                @foreach (var group in TraceSummary.Groups)
+                {
+                    <section class="blend-trace-section" aria-label="@group.Name lines">
+                        <h3>@group.Name</h3>
+                        <p class="blend-trace-totals">Total lines: <strong>@group.Items.Count</strong> &middot; Qty: <strong>@FormatAmount(group.Quantity)</strong> &middot; Value: <strong>@FormatAmount(group.Value)</strong></p>
+                        @if (group.Items.Count == 0) { <p class="muted">No items.</p> }
+                        else { <ul class="blend-trace-list">@foreach (var item in group.Items) { <li>@item.BoxNo @if (group.Name != "BL" && !string.IsNullOrWhiteSpace(item.SaleDate)) { <span> &mdash; @FormatDate(item.SaleDate)</span> }</li> }</ul> }
+                    </section>
+                }
+                <section class="blend-trace-section" aria-labelledby="blend-trace-allocations">
+                    <h3 id="blend-trace-allocations">Allocations</h3>
+                    @if (TraceSummary.Allocations.Count == 0) { <p class="muted">No allocations.</p> }
+                    else { <ul class="blend-trace-list">@foreach (var allocation in TraceSummary.Allocations) { <li>@allocation.BlendNo &mdash; Allocated Qty @FormatAmount(allocation.Qty)</li> }</ul> }
+                </section>
+                <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="CloseDialogAsync" disabled="@(Busy || Closing)">Close</button></div>
             }
             else if (Dialog == DialogKind.Delete && Selected is not null)
             {

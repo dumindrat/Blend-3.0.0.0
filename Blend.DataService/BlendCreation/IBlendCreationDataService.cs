@@ -10,6 +10,7 @@ public interface IBlendCreationDataService
     IReadOnlyList<BlendRecord> GetBlendsByContractAndStandard(int contractId, int standardId);
     IReadOnlyList<BlendDetailRecord> GetBlendDetails(long blendId);
     BlendHeaderRecord? GetBlendInfo(long blendId);
+    BlendCloseSummaryRecord? GetBlendCloseSummary(long blendId);
     IReadOnlyList<BlendAllocationRecord> GetAllocations(long blendId, string itemType);
     IReadOnlyList<BlendAllocationRecord> GetAllocationsByBoxNo(string boxNo);
     IReadOnlyList<StraightLineStockRecord> SearchStraightLineStock(string search, int companyId, string searchBy);

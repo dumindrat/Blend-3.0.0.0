@@ -27,6 +27,8 @@ public sealed class BlendCreationDataService : IBlendCreationDataService
         _mapper.Query<BlendDetailRecord>("trn_BlendDetailGetById", new { id = blendId });
     public BlendHeaderRecord? GetBlendInfo(long blendId) =>
         _mapper.QuerySingleOrDefault<BlendHeaderRecord>("trn_BlendInfoGetById", new { blendId });
+    public BlendCloseSummaryRecord? GetBlendCloseSummary(long blendId) =>
+        _mapper.QuerySingleOrDefault<BlendCloseSummaryRecord>("trn_BlendCategorizeGetByBlendId", new { blendId });
     public IReadOnlyList<BlendAllocationRecord> GetAllocations(long blendId, string itemType) =>
         _mapper.Query<BlendAllocationRecord>("trn_BlendAllocationsGetByBlendId", new { BlendId = blendId, ItemType = itemType });
     public IReadOnlyList<BlendAllocationRecord> GetAllocationsByBoxNo(string boxNo) =>

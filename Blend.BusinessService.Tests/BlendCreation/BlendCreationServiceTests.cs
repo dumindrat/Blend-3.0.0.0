@@ -40,6 +40,35 @@ public sealed class BlendCreationServiceTests
     }
 
     [TestMethod]
+    public void TraceSummaryMatchesLegacyGroupingAndReadsBothAllocationTypes()
+    {
+        var info = new BlendCloseSummaryRecord { STDBB = 7 };
+        var data = new FakeData
+        {
+            CloseInfo = info,
+            Details = [
+                new() { ItemType = "L", SaleType = "MS", BoxNo = "MS1", Qty = 2, Value = 10 },
+                new() { ItemType = "L", SaleType = "OL", BoxNo = "OL1", Qty = 3, Value = 12 },
+                new() { ItemType = "L", SaleType = "PS", BoxNo = "PS1", Qty = 4, Value = 20 },
+                new() { ItemType = "BB", SaleType = "MS", BoxNo = "BB1", Qty = 5, Value = 30 },
+                new() { ItemType = "BB", SaleType = "OL", BoxNo = "BB2", Qty = 6, Value = 40 }
+            ],
+            Allocations = [new() { BlendNo = "DEST", Qty = 8 }]
+        };
+        var service = new BlendCreationService(data);
+        var summary = service.GetBlendTraceSummary(1);
+        Assert.AreSame(info, summary.CloseInfo);
+        CollectionAssert.AreEqual(new[] { "MS-OL", "PS", "BL" }, summary.Groups.Select(group => group.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "MS1", "OL1", "BB1" }, summary.Groups[0].Items.Select(item => item.BoxNo).ToArray());
+        Assert.AreEqual((10m, 52m), (summary.Groups[0].Quantity, summary.Groups[0].Value));
+        Assert.AreEqual((4m, 20m), (summary.Groups[1].Quantity, summary.Groups[1].Value));
+        Assert.AreEqual((11m, 70m), (summary.Groups[2].Quantity, summary.Groups[2].Value));
+        CollectionAssert.AreEqual(new[] { "BB", "STDBG" }, data.AllocationTypes);
+        Assert.HasCount(2, summary.Allocations);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetBlendTraceSummary(0));
+    }
+
+    [TestMethod]
     public void BoxLookupPreservesEachStockLineAndRejectsDuplicateRows()
     {
         var first = new StraightLineStockRecord { Id = 1, Qty = 2, RowVersion = [1] };
@@ -76,12 +105,16 @@ public sealed class BlendCreationServiceTests
         public IReadOnlyList<BlendRecord> Blends { get; set; } = [];
         public IReadOnlyList<BlendDetailRecord> Details { get; set; } = [];
         public IReadOnlyList<StraightLineStockRecord> Stock { get; set; } = [];
+        public BlendCloseSummaryRecord? CloseInfo { get; set; }
+        public IReadOnlyList<BlendAllocationRecord> Allocations { get; set; } = [];
+        public List<string> AllocationTypes { get; } = [];
         public Exception? Failure { get; set; }
         public IReadOnlyList<BlendRecord> GetBlends(string search, int companyId) { Search = search; return Blends; }
         public IReadOnlyList<BlendRecord> GetBlendsByContractAndStandard(int contractId, int standardId) => [];
         public IReadOnlyList<BlendDetailRecord> GetBlendDetails(long blendId) { if (Failure != null) throw Failure; return Details; }
         public BlendHeaderRecord? GetBlendInfo(long blendId) => null;
-        public IReadOnlyList<BlendAllocationRecord> GetAllocations(long blendId, string itemType) => [];
+        public BlendCloseSummaryRecord? GetBlendCloseSummary(long blendId) => CloseInfo;
+        public IReadOnlyList<BlendAllocationRecord> GetAllocations(long blendId, string itemType) { AllocationTypes.Add(itemType); return Allocations; }
         public IReadOnlyList<BlendAllocationRecord> GetAllocationsByBoxNo(string boxNo) => [];
         public IReadOnlyList<StraightLineStockRecord> SearchStraightLineStock(string search, int companyId, string searchBy) { Search = search; SearchBy = searchBy; return []; }
         public IReadOnlyList<StraightLineStockRecord> GetStraightLineStockByBoxNo(string boxNo) => Stock;

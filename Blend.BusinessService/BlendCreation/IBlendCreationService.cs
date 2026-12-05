@@ -8,6 +8,7 @@ public interface IBlendCreationService
     IReadOnlyList<BlendRecord> GetBlendListByContractAndStandard(int contractId, int standardId);
     BlendDetails GetBlendById(long id);
     BlendHeaderRecord? GetBlendInfoById(long id);
+    BlendTraceSummary GetBlendTraceSummary(long id);
     IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsById(long id, string itemType);
     IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsByBoxNo(string boxNo);
     IReadOnlyList<StraightLineStockRecord> GetStraightLineStock(string search, int companyId, string? searchBy);
@@ -24,4 +25,6 @@ public interface IBlendCreationService
 }
 
 public sealed record BlendDetails(IReadOnlyList<BlendDetailRecord> Items, decimal Quantity, decimal AverageRate);
+public sealed record BlendTraceGroup(string Name, IReadOnlyList<BlendDetailRecord> Items, decimal Quantity, decimal Value);
+public sealed record BlendTraceSummary(BlendCloseSummaryRecord? CloseInfo, IReadOnlyList<BlendTraceGroup> Groups, IReadOnlyList<BlendAllocationRecord> Allocations);
 public sealed record StraightLineStockGroup(StraightLineStockRecord? First, StraightLineStockRecord? Repeated);

@@ -20,6 +20,8 @@ public sealed class BlendCreationDataServiceTests
         Check(mapper, "trn_BlendDetailGetById", ("id", 5L));
         service.GetBlendInfo(5);
         Check(mapper, "trn_BlendInfoGetById", ("blendId", 5L));
+        service.GetBlendCloseSummary(5);
+        Check(mapper, "trn_BlendCategorizeGetByBlendId", ("blendId", 5L));
         service.GetAllocations(5, "BB");
         Check(mapper, "trn_BlendAllocationsGetByBlendId", ("BlendId", 5L), ("ItemType", "BB"));
         service.GetAllocationsByBoxNo("BOX");
