@@ -79,6 +79,49 @@ public sealed class BlendCreationTransactionTests
         Assert.ThrowsExactly<ArgumentException>(() => Service(unused).RemoveItem(invalid));
     }
 
+    [TestMethod]
+    public void StoresInstructionsUseScopedLocksAndLegacyProceduresInOneTransaction()
+    {
+        var connection = new FakeConnection();
+        var service = new StoresInstructionDataService(() => connection);
+        var items = service.Add(10, 2, "Keep dry");
+        Assert.IsTrue(connection.Transaction!.Committed);
+        Assert.HasCount(1, items);
+        Assert.AreEqual("Keep dry", items[0].Instruction);
+        CollectionAssert.AreEqual(new[] { "trn_BlendStoresInsructionInsert" }, connection.Commands);
+        Assert.AreEqual(10, connection.Arguments[0]["BlendId"]);
+        Assert.AreEqual("Keep dry", connection.Arguments[0]["Instruction"]);
+        Assert.IsTrue(connection.Queries.Any(q => q.Contains("blend_header WITH (HOLDLOCK)") && q.Contains("CompanyId = @CompanyId")));
+        Assert.IsTrue(connection.Queries.Contains("trn_BlendStoresInsructionGet"));
+
+        var deletion = new FakeConnection();
+        new StoresInstructionDataService(() => deletion).Remove(10, 2, 11);
+        Assert.IsTrue(deletion.Transaction!.Committed);
+        Assert.IsTrue(deletion.Queries.Any(q => q.Contains("storesinstructions WITH (UPDLOCK, HOLDLOCK)") && q.Contains("BlendId = @BlendId")));
+        Assert.AreEqual("trn_BlendStoresInsructionDelete", deletion.Commands.Single());
+        Assert.AreEqual(11, deletion.Arguments.Single()["Id"]);
+    }
+
+    [TestMethod]
+    public void StoresInstructionsRejectUnownedOrMissingRowsAndRollBackFailedWrites()
+    {
+        var unowned = new FakeConnection { OwnedBlend = false };
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StoresInstructionDataService(() => unowned).Get(10, 2));
+        Assert.IsTrue(unowned.Transaction!.RolledBack);
+        Assert.IsFalse(unowned.Queries.Contains("trn_BlendStoresInsructionGet"));
+        var missing = new FakeConnection { InstructionExists = false };
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StoresInstructionDataService(() => missing).Remove(10, 2, 11));
+        Assert.IsTrue(missing.Transaction!.RolledBack);
+        Assert.HasCount(0, missing.Commands);
+        var failed = new FakeConnection { FailCommand = "trn_BlendStoresInsructionInsert" };
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StoresInstructionDataService(() => failed).Add(10, 2, "Test"));
+        Assert.IsTrue(failed.Transaction!.RolledBack);
+        var lossy = new FakeConnection { ValidInstruction = false };
+        Assert.ThrowsExactly<ArgumentException>(() => new StoresInstructionDataService(() => lossy).Add(10, 2, "Test"));
+        Assert.HasCount(0, lossy.Commands);
+        Assert.IsTrue(lossy.Transaction!.RolledBack);
+    }
+
     private static BlendItemRecord Item() => new() { BlendId = 10, BlendDetailId = 11, StockId = 20, StockItemId = 30, ItemName = "BOX", Packs = 2, BlendQty = 8, User = "user", RowVersion = [1, 2, 3, 4, 5, 6, 7, 8] };
     private static BlendCreationDataService Service(FakeConnection connection) => new(new UnusedMapper(), () => connection);
     private sealed class UnusedMapper : IStoredProcedureMapper
@@ -91,9 +134,13 @@ public sealed class BlendCreationTransactionTests
     private sealed class FakeConnection : IDbConnection
     {
         public List<string> Commands { get; } = [];
+        public List<string> Queries { get; } = [];
         public List<Dictionary<string, object?>> Arguments { get; } = [];
         public string? FailCommand { get; init; }
         public bool DetailExists { get; init; } = true;
+        public bool OwnedBlend { get; init; } = true;
+        public bool InstructionExists { get; init; } = true;
+        public bool ValidInstruction { get; init; } = true;
         public FakeTransaction? Transaction { get; private set; }
         [AllowNull] public string ConnectionString { get; set; } = "";
         public int ConnectionTimeout => 0;
@@ -142,11 +189,16 @@ public sealed class BlendCreationTransactionTests
         public IDataReader ExecuteReader(CommandBehavior behavior)
         {
             Assert.AreSame(connection.Transaction, Transaction);
+            connection.Queries.Add(CommandText);
             var table = new DataTable();
             if (CommandText.Contains("FROM documentno"))
             {
                 table.Columns.Add("DocNo", typeof(int)); table.Columns.Add("DocFormat", typeof(string)); table.Columns.Add("Prefix", typeof(string)); table.Columns.Add("CompanyId", typeof(int)); table.Columns.Add("DocType", typeof(int)); table.Rows.Add(42, "0000", "B", 2, 2);
             }
+            else if (CommandText.Contains("FROM dbo.blend_header")) { table.Columns.Add("Id", typeof(int)); if (connection.OwnedBlend) table.Rows.Add(10); }
+            else if (CommandText.Contains("FROM dbo.storesinstructions")) { table.Columns.Add("Id", typeof(int)); if (connection.InstructionExists) table.Rows.Add(11); }
+            else if (CommandText.Contains("DATALENGTH")) { table.Columns.Add("Valid", typeof(int)); table.Rows.Add(connection.ValidInstruction ? 1 : 0); }
+            else if (CommandText == "trn_BlendStoresInsructionGet") { table.Columns.Add("Id", typeof(int)); table.Columns.Add("BlendId", typeof(int)); table.Columns.Add("Instruction", typeof(string)); table.Rows.Add(11, 10, "Keep dry"); }
             else if (CommandText.Contains("FROM teastock")) { table.Columns.Add("StockItemId", typeof(long)); table.Rows.Add(30L); }
             else if (CommandText.Contains("FROM blend_detail")) { table.Columns.Add("ItemName", typeof(string)); table.Columns.Add("Packs", typeof(decimal)); table.Columns.Add("Qty", typeof(decimal)); if (connection.DetailExists) table.Rows.Add("stored name", 2m, 8m); }
             else throw new InvalidOperationException("Unexpected query: " + CommandText);

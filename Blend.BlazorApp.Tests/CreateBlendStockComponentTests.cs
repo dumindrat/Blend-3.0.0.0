@@ -11,6 +11,10 @@ using Bunit;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using UglyToad.PdfPig;
+using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
 namespace Blend.BlazorApp.Tests;
 
@@ -74,6 +78,11 @@ public sealed class CreateBlendStockComponentTests
         fixture.Blends.Details = [new() { BlendDetailId = 10, BoxNo = "BOX-1", Qty = 5 }];
         var page = fixture.Context.RenderComponent<CreateBlend>();
         Click(page, "Lines");
+        var summary = page.Find("dialog .blend-lines-summary[aria-label='Blend details']");
+        Assert.AreEqual(5, summary.QuerySelectorAll("dt").Length);
+        StringAssert.Contains(summary.TextContent, "BLEND-1");
+        StringAssert.Contains(summary.TextContent, "5.00");
+        StringAssert.Contains(summary.QuerySelector(".blend-lines-status")!.TextContent, "Trial");
         var region = page.Find("dialog [role=region][aria-label='Blend lines']");
         Assert.AreEqual("0", region.GetAttribute("tabindex"));
         Assert.IsTrue(region.TextContent.Contains("BOX-1", StringComparison.Ordinal));
@@ -184,21 +193,27 @@ public sealed class CreateBlendStockComponentTests
     }
 
     [TestMethod]
-    public void MoreMenuListsOperationsAndClosesOnEscapeAndBackdrop()
+    public void MorePopupListsOperationsAndClosesOnDismissal()
     {
         using var fixture = new Fixture();
         var page = fixture.Context.RenderComponent<CreateBlend>();
-        Assert.AreEqual(0, page.FindAll("[role=menu]").Count);
+        Assert.AreEqual(0, page.FindAll(".blend-more__popup").Count);
         Click(page, "More");
+        Assert.AreEqual("dialog", page.Find(".blend-more__toggle").GetAttribute("aria-haspopup"));
         Assert.AreEqual("true", page.Find(".blend-more__toggle").GetAttribute("aria-expanded"));
-        var items = page.FindAll("[role=menu] [role=menuitem]").Select(i => i.TextContent.Trim()).ToArray();
-        CollectionAssert.AreEqual(new[] { "Production enable", "Download", "View Summary", "Stores InstructionSoon" }, items);
-        Assert.IsTrue(page.FindAll("[role=menuitem]").Last().HasAttribute("disabled"));
-        page.Find(".blend-more").KeyDown(new Microsoft.AspNetCore.Components.Web.KeyboardEventArgs { Key = "Escape" });
-        Assert.AreEqual(0, page.FindAll("[role=menu]").Count);
+        Assert.AreEqual("auto", page.Find(".blend-more__popup").GetAttribute("popover"));
+        Assert.IsTrue(fixture.DownloadModule.Invocations.Any(call => call.Identifier == "showMorePopup"));
+        var items = page.FindAll(".blend-more__item").Select(i => i.TextContent.Trim()).ToArray();
+        CollectionAssert.AreEqual(new[] { "Production enable", "Download", "View Summary", "Stores Instruction" }, items);
+        Assert.IsFalse(page.FindAll(".blend-more__item").Last().HasAttribute("disabled"));
+        page.InvokeAsync(() => page.Instance.MorePopupClosedAsync(1)).GetAwaiter().GetResult();
+        Assert.AreEqual(0, page.FindAll(".blend-more__popup").Count);
+        Assert.AreEqual("false", page.Find(".blend-more__toggle").GetAttribute("aria-expanded"));
         Click(page, "More");
-        page.Find(".blend-more__backdrop").Click();
-        Assert.AreEqual(0, page.FindAll("[role=menu]").Count);
+        page.InvokeAsync(() => page.Instance.MorePopupClosedAsync(1)).GetAwaiter().GetResult();
+        Assert.AreEqual(1, page.FindAll(".blend-more__popup").Count);
+        page.Find(".blend-more__close").Click();
+        Assert.AreEqual(0, page.FindAll(".blend-more__popup").Count);
     }
 
     [TestMethod]
@@ -208,7 +223,7 @@ public sealed class CreateBlendStockComponentTests
         var page = fixture.Context.RenderComponent<CreateBlend>();
         Click(page, "More");
         Click(page, "Production enable");
-        Assert.AreEqual(0, page.FindAll("[role=menu]").Count);
+        Assert.AreEqual(0, page.FindAll(".blend-more__popup").Count);
         Assert.AreEqual("Confirm blend status", page.Find("#blend-dialog-title").TextContent.Trim());
         Click(page, "Cancel");
 
@@ -267,13 +282,13 @@ public sealed class CreateBlendStockComponentTests
         using var fixture = new Fixture(admin: false, grantPrint: true);
         var page = fixture.Context.RenderComponent<CreateBlend>();
         Click(page, "More");
-        Assert.IsFalse(page.FindAll("[role=menuitem]").Single(button => button.TextContent.Trim() == "View Summary").HasAttribute("disabled"));
+        Assert.IsFalse(page.FindAll(".blend-more__item").Single(button => button.TextContent.Trim() == "View Summary").HasAttribute("disabled"));
         fixture.RevokePrint();
         Click(page, "View Summary");
         Assert.AreEqual(0, fixture.Blends.SummaryCalls);
         StringAssert.Contains(page.Markup, "no longer has the Create Blend Print permission");
         Click(page, "More");
-        Assert.IsTrue(page.FindAll("[role=menuitem]").Single(button => button.TextContent.Trim() == "View Summary").HasAttribute("disabled"));
+        Assert.IsTrue(page.FindAll(".blend-more__item").Single(button => button.TextContent.Trim() == "View Summary").HasAttribute("disabled"));
     }
 
     [TestMethod]
@@ -304,15 +319,159 @@ public sealed class CreateBlendStockComponentTests
     }
 
     [TestMethod]
-    public void MoreMenuDownloadGeneratesExcelForWorkingCompany()
+    public void MoreMenuDownloadOpensLegacyThreeFileOptionsAndDownloadsAllFormats()
     {
         using var fixture = new Fixture();
+        fixture.Blends.ExportReady = true;
         var page = fixture.Context.RenderComponent<CreateBlend>();
         Click(page, "More");
         Click(page, "Download");
-        Assert.AreEqual((1, 2, true), fixture.Reports.Request);
-        Assert.IsTrue(page.Markup.Contains("BLEND-1 sheet downloaded", StringComparison.Ordinal));
-        Assert.AreEqual(0, page.FindAll("[role=menu]").Count);
+        Assert.AreEqual("Download options - BLEND-1", page.Find("#blend-dialog-title").TextContent.Trim());
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-download-drawer"));
+        CollectionAssert.AreEqual(new[] { "Straight lines & blend balances", "Straight lines", "Blend balances" },
+            page.FindAll(".blend-download-option__copy h3").Select(item => item.TextContent.Trim()).ToArray());
+
+        ClickDownload(page, "Download Excel");
+        AssertDownload(fixture.DownloadModule.Invocations.Last(call => call.Identifier == "downloadFile"), "BLEND-1.xlsx");
+        ClickDownload(page, "Download Straight Lines");
+        AssertDownload(fixture.DownloadModule.Invocations.Last(call => call.Identifier == "downloadFile"), "BLEND-1-SL.txt");
+        ClickDownload(page, "Download Blend Balances");
+        AssertDownload(fixture.DownloadModule.Invocations.Last(call => call.Identifier == "downloadFile"), "BLEND-1-BL.txt");
+        Assert.IsTrue(page.Markup.Contains("BLEND-1-BL.txt downloaded", StringComparison.Ordinal));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-download-drawer"));
+    }
+
+    [TestMethod]
+    public void DownloadRequiresPrintPermissionAndLegacyProductionPrerequisites()
+    {
+        using var fixture = new Fixture(admin: false, grantReportPrint: true);
+        fixture.Blends.ExportReady = true;
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "More");
+        var download = page.FindAll(".blend-more__item").Single(button => button.TextContent.Trim() == "Download");
+        Assert.IsFalse(download.HasAttribute("disabled"));
+        fixture.RevokeReportPrint();
+        Click(page, "Download");
+        Assert.AreEqual(0, fixture.Blends.ExportCalls);
+        StringAssert.Contains(page.Markup, "no longer has the Blend Reports Print permission");
+        Click(page, "More");
+        Assert.IsTrue(page.FindAll(".blend-more__item").Single(button => button.TextContent.Trim() == "Download").HasAttribute("disabled"));
+
+        using var notReady = new Fixture();
+        var notReadyPage = notReady.Context.RenderComponent<CreateBlend>();
+        Click(notReadyPage, "More");
+        Assert.IsTrue(notReadyPage.FindAll(".blend-more__item").Single(button => button.TextContent.Trim() == "Download").HasAttribute("disabled"));
+    }
+
+    [TestMethod]
+    public void StoresInstructionsAddConfirmRemoveAndPrint()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "More"); Click(page, "Stores Instruction");
+        Assert.AreEqual("Stores Instructions - BLEND-1", page.Find("#blend-dialog-title").TextContent.Trim());
+        StringAssert.Contains(page.Markup, "No instructions have been added.");
+        Click(page, "Add instruction");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "Enter an instruction");
+        page.Find("#stores-instruction").Input("  Keep dry  ");
+        Click(page, "Add instruction");
+        Assert.AreEqual("Keep dry", fixture.Stores.Items.Single().Instruction);
+        Assert.AreEqual((1, 2), fixture.Stores.LastScope);
+        page.Find("#stores-instruction").Input("Pending text");
+        Click(page, "Remove");
+        Assert.HasCount(1, fixture.Stores.Items);
+        Click(page, "Cancel");
+        Click(page, "Print");
+        Assert.IsTrue(fixture.ReportModule.Invocations.Any(call => call.Identifier == "showPdf"));
+        Click(page, "Remove"); Click(page, "Confirm remove");
+        Assert.HasCount(0, fixture.Stores.Items);
+        Click(page, "Add instruction");
+        Assert.AreEqual("Pending text", fixture.Stores.Items.Single().Instruction);
+    }
+
+    [TestMethod]
+    public void StoresRequiresPrintAndRechecksCompanyAndPermissions()
+    {
+        using var fixture = new Fixture(admin: false, grantPrint: true);
+        fixture.Stores.Items.Add(new() { Id = 1, BlendId = 1, Instruction = "Existing" });
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "More"); Click(page, "Stores Instruction");
+        Assert.IsTrue(page.FindAll("button").Single(b => b.TextContent.Trim() == "Add instruction").HasAttribute("disabled"));
+        Assert.IsTrue(page.FindAll("button").Single(b => b.TextContent.Trim() == "Remove").HasAttribute("disabled"));
+        fixture.RevokePrint();
+        Click(page, "Print");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "Print permission");
+        Assert.AreEqual(1, fixture.Stores.ReadCalls);
+        using var changed = new Fixture();
+        var changedPage = changed.Context.RenderComponent<CreateBlend>();
+        Click(changedPage, "More"); changed.ChangeCompany(); Click(changedPage, "Stores Instruction");
+        StringAssert.Contains(changedPage.Markup, "working company changed");
+        Assert.AreEqual(0, changed.Stores.ReadCalls);
+    }
+
+    [TestMethod]
+    public void StoresMutationsRecheckPermissionsAndDisplayErrors()
+    {
+        using var fixture = new Fixture(admin: false, grantPrint: true, grantStoresEdit: true);
+        fixture.Stores.Items.Add(new() { Id = 1, BlendId = 1, Instruction = "Existing" });
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "More"); Click(page, "Stores Instruction");
+        page.Find("#stores-instruction").Input("New instruction");
+        fixture.RevokeOperation(3);
+        Click(page, "Add instruction");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "not permitted");
+        Assert.HasCount(1, fixture.Stores.Items);
+        Click(page, "Remove"); fixture.RevokeOperation(4); Click(page, "Confirm remove");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "not permitted");
+        Assert.HasCount(1, fixture.Stores.Items);
+
+        using var failed = new Fixture();
+        var failedPage = failed.Context.RenderComponent<CreateBlend>();
+        Click(failedPage, "More"); Click(failedPage, "Stores Instruction");
+        failed.Stores.Fail = true;
+        failedPage.Find("#stores-instruction").Input("Keep me"); Click(failedPage, "Add instruction");
+        StringAssert.Contains(failedPage.Find("dialog [role=alert]").TextContent, "Stores unavailable");
+        failed.Stores.Fail = false; Click(failedPage, "Add instruction");
+        Assert.AreEqual("Keep me", failed.Stores.Items.Single().Instruction);
+    }
+
+    [TestMethod]
+    public void StoresUsesBrowserPrintInProductionAndRechecksEmptyData()
+    {
+        using var fixture = new Fixture(development: false);
+        fixture.Stores.Items.Add(new() { Id = 1, BlendId = 1, Instruction = "Handle carefully" });
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "More"); Click(page, "Stores Instruction");
+        StringAssert.Contains(page.Find("dialog").TextContent, "browser's print dialog");
+        Click(page, "Print");
+        var invocation = fixture.DownloadModule.Invocations.Single(call => call.Identifier == "printStoresInstructions");
+        Assert.AreEqual("BLEND-1", invocation.Arguments[1]);
+        CollectionAssert.AreEqual(new[] { "Handle carefully" }, (string[])invocation.Arguments[2]!);
+        fixture.Stores.Items.Clear(); Click(page, "Print");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "Add an instruction before printing");
+        Assert.AreEqual(1, fixture.DownloadModule.Invocations.Count(call => call.Identifier == "printStoresInstructions"));
+    }
+
+    [TestMethod]
+    public void StoresPdfIncludesAllDataAndRejectsEmptyOrProduction()
+    {
+        var renderer = new StoresInstructionPdfService(new TestEnvironment());
+        using var document = PdfDocument.Open(renderer.Generate("Company X", "BL-1", [new() { Instruction = "Keep dry" }, new() { Instruction = "Handle carefully" }]));
+        var text = string.Join(" ", document.GetPages().Select(page => ContentOrderTextExtractor.GetText(page)));
+        foreach (var value in new[] { "Company X", "BL-1", "Keep dry", "Handle carefully" }) StringAssert.Contains(text, value);
+        Assert.ThrowsExactly<InvalidOperationException>(() => renderer.Generate("Company", "BL-1", []));
+        Assert.ThrowsExactly<InvalidOperationException>(() => new StoresInstructionPdfService(new TestEnvironment { EnvironmentName = Environments.Production }).Generate("Company", "BL-1", [new() { Instruction = "Test" }]));
+    }
+
+    private static void ClickDownload(IRenderedComponent<CreateBlend> page, string ariaLabel) =>
+        page.Find($"button[aria-label='{ariaLabel}']").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).GetAwaiter().GetResult();
+
+    private static void AssertDownload(Bunit.JSRuntimeInvocation invocation, string expectedName)
+    {
+        Assert.AreEqual("downloadFile", invocation.Identifier);
+        Assert.AreEqual(expectedName, invocation.Arguments[0]);
+        Assert.IsInstanceOfType<byte[]>(invocation.Arguments[2]);
+        Assert.IsTrue(((byte[])invocation.Arguments[2]!).Length > 0);
     }
 
     private static void Click(IRenderedComponent<CreateBlend> page, string text) =>
@@ -324,9 +483,11 @@ public sealed class CreateBlendStockComponentTests
         private readonly BlendIdentityDbContext database;
         public Bunit.TestContext Context { get; } = new();
         public FakeBlends Blends { get; } = new();
-        public FakeReports Reports { get; } = new();
+        public FakeStores Stores { get; } = new();
+        public BunitJSModuleInterop DownloadModule { get; }
+        public BunitJSModuleInterop ReportModule { get; }
 
-        public Fixture(bool admin = true, bool grantPrint = false)
+        public Fixture(bool admin = true, bool grantPrint = false, bool grantReportPrint = false, bool grantStoresEdit = false, bool development = true)
         {
             var company = TestData.Company(2);
             database = new TestDatabaseFactory().CreateDbContext();
@@ -337,16 +498,30 @@ public sealed class CreateBlendStockComponentTests
                 database.UserCompanies.Add(new BlendUserCompany { UserId = "user-1", CompanyId = company.Id });
                 database.Roles.Add(new BlendIdentityRole("role", "Role", company.Id) { Id = "role-1" });
                 database.UserRoles.Add(new IdentityUserRole<string> { UserId = "user-1", RoleId = "role-1" });
-                database.MenuItems.Add(new BlendMenuItem { Id = 1, CompanyId = company.Id, ModuleId = 1, Name = "Create Blend", Path = "/Operations/Blend" });
-                database.MenuItemRoles.Add(new BlendMenuItemRole { MenuItemId = 1, RoleId = "role-1" });
-                database.MenuItemOperations.Add(new BlendMenuItemOperation { Id = 1, MenuItemId = 1, Key = "print", Name = "Print" });
+                database.MenuItems.AddRange(
+                    new BlendMenuItem { Id = 1, CompanyId = company.Id, ModuleId = 1, Name = "Create Blend", Path = "/Operations/Blend" },
+                    new BlendMenuItem { Id = 2, CompanyId = company.Id, ModuleId = 1, Name = "Blend Reports", Path = "/Reports/Blend" });
+                database.MenuItemRoles.AddRange(new BlendMenuItemRole { MenuItemId = 1, RoleId = "role-1" }, new BlendMenuItemRole { MenuItemId = 2, RoleId = "role-1" });
+                database.MenuItemOperations.AddRange(
+                    new BlendMenuItemOperation { Id = 1, MenuItemId = 1, Key = "print", Name = "Print" },
+                    new BlendMenuItemOperation { Id = 2, MenuItemId = 2, Key = "print", Name = "Print" },
+                    new BlendMenuItemOperation { Id = 3, MenuItemId = 1, Key = "create", Name = "Create" },
+                    new BlendMenuItemOperation { Id = 4, MenuItemId = 1, Key = "edit", Name = "Edit" });
                 if (grantPrint) database.RoleOperations.Add(new BlendRoleOperation { RoleId = "role-1", OperationId = 1 });
+                if (grantReportPrint) database.RoleOperations.Add(new BlendRoleOperation { RoleId = "role-1", OperationId = 2 });
+                if (grantStoresEdit) { database.RoleOperations.Add(new BlendRoleOperation { RoleId = "role-1", OperationId = 3 }); database.RoleOperations.Add(new BlendRoleOperation { RoleId = "role-1", OperationId = 4 }); }
             }
             database.SaveChanges();
             Context.JSInterop.Mode = JSRuntimeMode.Loose;
-            Context.JSInterop.SetupModule("./Components/Pages/CreateBlend.razor.js").Mode = JSRuntimeMode.Loose;
-            Context.JSInterop.SetupModule("./Components/Pages/BlendReports.razor.js").Mode = JSRuntimeMode.Loose;
-            Context.Services.AddSingleton<IBlendSheetReportService>(Reports);
+            DownloadModule = Context.JSInterop.SetupModule("./Components/Pages/CreateBlend.razor.js");
+            DownloadModule.Mode = JSRuntimeMode.Loose;
+            ReportModule = Context.JSInterop.SetupModule("./js/pdf-report-viewer.js");
+            ReportModule.Mode = JSRuntimeMode.Loose;
+            var environment = new TestEnvironment { EnvironmentName = development ? Environments.Development : Environments.Production };
+            Context.Services.AddSingleton<IHostEnvironment>(environment);
+            Context.Services.AddSingleton(new StoresInstructionPdfService(environment));
+            Context.Services.AddSingleton<IStoresInstructionService>(new StoresInstructionService(Stores));
+            Context.Services.AddSingleton<IBlendExportDownloadService>(new BlendExportDownloadService(Blends));
             Context.Services.AddSingleton(database);
             Context.Services.AddSingleton<IBlendCreationService>(Blends);
             Context.Services.AddSingleton<IContractService>(new FakeContracts());
@@ -354,24 +529,35 @@ public sealed class CreateBlendStockComponentTests
             Context.Services.AddSingleton<AuthenticationStateProvider>(new FixedAuth(TestData.Principal(company.Id, admin, "role-1")));
         }
 
-        public void RevokePrint() { database.RoleOperations.Remove(database.RoleOperations.Single()); database.SaveChanges(); }
+        public void RevokePrint() { database.RoleOperations.Remove(database.RoleOperations.Single(item => item.OperationId == 1)); database.SaveChanges(); }
+        public void RevokeReportPrint() { database.RoleOperations.Remove(database.RoleOperations.Single(item => item.OperationId == 2)); database.SaveChanges(); }
+        public void RevokeOperation(int id) { database.RoleOperations.Remove(database.RoleOperations.Single(item => item.OperationId == id)); database.SaveChanges(); }
         public void ChangeCompany() { database.Companies.Single().CompanyNumber = 3; database.SaveChanges(); }
         public void Dispose() { Context.Dispose(); database.Dispose(); }
-    }
-
-    private sealed class FakeReports : IBlendSheetReportService
-    {
-        public (int BlendId, int CompanyId, bool Excel)? Request { get; private set; }
-        public byte[] Generate(int blendId, BlendReportKind kind, string? companyName, int companyId, string printedBy, string dateFormat, BlendReportOptions? options = null)
-        {
-            Request = (blendId, companyId, options?.Excel ?? false);
-            return [1, 2, 3];
-        }
     }
 
     private sealed class FixedAuth(ClaimsPrincipal user) : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(user));
+    }
+
+    private sealed class TestEnvironment : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = Environments.Development;
+        public string ApplicationName { get; set; } = "Tests";
+        public string ContentRootPath { get; set; } = ".";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private sealed class FakeStores : IStoresInstructionDataService
+    {
+        public List<StoresInstructionRecord> Items { get; } = [];
+        public (int, int) LastScope { get; private set; }
+        public int ReadCalls { get; private set; }
+        public bool Fail { get; set; }
+        public IReadOnlyList<StoresInstructionRecord> Get(int blendId, int companyId) { ReadCalls++; LastScope = (blendId, companyId); return Items.ToArray(); }
+        public IReadOnlyList<StoresInstructionRecord> Add(int blendId, int companyId, string instruction) { if (Fail) throw new InvalidOperationException("Stores unavailable"); LastScope = (blendId, companyId); Items.Add(new() { Id = Items.Count + 1, BlendId = blendId, Instruction = instruction }); return Items.ToArray(); }
+        public IReadOnlyList<StoresInstructionRecord> Remove(int blendId, int companyId, int instructionId) { LastScope = (blendId, companyId); Items.RemoveAll(item => item.Id == instructionId && item.BlendId == blendId); return Items.ToArray(); }
     }
 
     private sealed class FakeBlends : IBlendCreationService
@@ -385,7 +571,9 @@ public sealed class CreateBlendStockComponentTests
         public int SummaryCalls { get; private set; }
         public bool FailSummary { get; set; }
         public bool MissingBlend { get; set; }
-        public IReadOnlyList<BlendRecord> GetBlendList(string search, int companyId) => MissingBlend ? [] : [new() { Id = 1, BlendNo = "BLEND-1", Contract = 3, Standard = 4 }];
+        public bool ExportReady { get; set; }
+        public int ExportCalls { get; private set; }
+        public IReadOnlyList<BlendRecord> GetBlendList(string search, int companyId) => MissingBlend ? [] : [new() { Id = 1, BlendNo = "BLEND-1", Contract = 3, Standard = 4, LineQty = ExportReady ? 10 : 0, IsTeaBoardEnabled = ExportReady }];
         public BlendDetails GetBlendById(long id) => new(Details, Details.Sum(item => item.Qty), 0);
         public IReadOnlyList<StraightLineStockRecord> GetStraightLineStock(string search, int companyId, string? searchBy)
         {
@@ -397,6 +585,8 @@ public sealed class CreateBlendStockComponentTests
         public IReadOnlyList<BlendRecord> GetBlendListByContractAndStandard(int contractId, int standardId) => throw new NotSupportedException();
         public BlendHeaderRecord? GetBlendInfoById(long id) => throw new NotSupportedException();
         public BlendTraceSummary GetBlendTraceSummary(long id) { SummaryCalls++; if (FailSummary) throw new InvalidOperationException("Summary unavailable"); return Summary; }
+        public IReadOnlyList<BlendExportStraightLineRecord> GetBlendExportStraightLines(long id) { ExportCalls++; return [new() { SaleDate = "01/12/2026", SaleCode = "5", BrokerCode = "BR", Qty = "10", Value = "20" }]; }
+        public IReadOnlyList<BlendExportBalanceRecord> GetBlendExportBalances(long id) { ExportCalls++; return [new() { ClosedDate = "02/12/2026", BlendNo = "BB-1", BB = "2", BG = "1", ClosedRate = "3" }]; }
         public IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsById(long id, string itemType) => throw new NotSupportedException();
         public IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsByBoxNo(string boxNo) => throw new NotSupportedException();
         public IReadOnlyList<BlendStockRecord> GetBlendStock(string search, int companyId) { BalanceRequest = (search, companyId); return [new() { Id = 2, ItemName = "BALANCE-1" }]; }

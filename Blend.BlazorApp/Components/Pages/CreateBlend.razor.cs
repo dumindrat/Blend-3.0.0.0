@@ -27,6 +27,9 @@ public partial class CreateBlend
     private BlendRecord? Selected;
     private BlendDetails? Details;
     private BlendTraceSummary? TraceSummary;
+    private IReadOnlyList<StoresInstructionRecord> InstructionItems = [];
+    private StoresInstructionRecord? InstructionTarget;
+    private string InstructionText = "";
     private BlendDetailRecord? RemoveTarget;
     private StraightLineStockGroup? StraightGroup;
     private BlendStockRecord? BalanceTarget;
@@ -38,12 +41,13 @@ public partial class CreateBlend
     private string StockMode = "StraightLine", SearchBy = "BoxNo", StockSearch = "";
     private bool Loading = true, Busy, Closing, CanView, CanCreate, CanEdit, CanDelete, CanPrint, CanViewSummary, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
     private int? MenuBlendId;
-    private IJSObjectReference? ReportModule;
+    private bool OpenMoreAfterRender;
+    private long MorePopupGeneration;
     private decimal? Packs1, Qty1, Packs2, Qty2, BalanceQty;
     private DialogKind Dialog;
-    private ElementReference DialogElement;
+    private ElementReference DialogElement, MorePopupElement;
     private InputText? BlendNoInput;
-    private IJSObjectReference? DialogModule;
+    private IJSObjectReference? DialogModule, ReportModule;
     private DotNetObjectReference<CreateBlend>? DialogCallback;
     private string SearchText => string.IsNullOrWhiteSpace(Search) ? "all" : Search.Trim();
     private string DialogTitle => Dialog switch
@@ -52,7 +56,9 @@ public partial class CreateBlend
         DialogKind.Delete => "Confirm deletion",
         DialogKind.TeaBoard => "Confirm blend status",
         DialogKind.Lines => "Blend lines",
+        DialogKind.DownloadOptions => $"Download options - {Selected?.BlendNo}",
         DialogKind.Summary => $"Blend summary - {Selected?.BlendNo}",
+        DialogKind.Stores => $"Stores Instructions - {Selected?.BlendNo}",
         DialogKind.Remove => "Remove line",
         DialogKind.Stock => "Add lines",
         DialogKind.AddStraight => "Add straight line",
@@ -100,6 +106,23 @@ public partial class CreateBlend
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (OpenMoreAfterRender && MenuBlendId is not null)
+        {
+            OpenMoreAfterRender = false;
+            try
+            {
+                DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
+                DialogCallback ??= DotNetObjectReference.Create(this);
+                await DialogModule.InvokeVoidAsync("showMorePopup", MorePopupElement, DialogCallback, MorePopupGeneration);
+            }
+            catch (JSException ex)
+            {
+                Logger.LogError(ex, "Unable to open blend actions popup");
+                CloseMore();
+                Error = "The blend actions popup could not be opened. Please try again or update your browser.";
+                StateHasChanged();
+            }
+        }
         if (OpenAfterRender)
         {
             OpenAfterRender = false;
@@ -119,8 +142,8 @@ public partial class CreateBlend
     public async ValueTask DisposeAsync()
     {
         DialogCallback?.Dispose();
-        if (DialogModule is not null) { try { await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
-                if (ReportModule is not null) { try { await ReportModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        if (DialogModule is not null) { try { await DialogModule.InvokeVoidAsync("disposeStoresPrint"); await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        if (ReportModule is not null) { try { await ReportModule.InvokeVoidAsync("disposePdfViewer"); await ReportModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
     }
 
     private async Task<WorkingCompany?> GetCompanyAsync(ClaimsPrincipal user)
@@ -198,6 +221,7 @@ public partial class CreateBlend
         {
             if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
             Dialog = DialogKind.None; Selected = null; Details = null; TraceSummary = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
+            InstructionItems = []; InstructionTarget = null; InstructionText = "";
             FocusBlendNoAfterRender = false;
         }
         finally { Closing = false; }
@@ -411,10 +435,21 @@ public partial class CreateBlend
         finally { Busy = false; }
     }
 
-    private void ToggleMore(BlendRecord blend) { if (!Busy) MenuBlendId = MenuBlendId == blend.Id ? null : blend.Id; }
-    private void CloseMore() => MenuBlendId = null;
-    private void MoreKey(KeyboardEventArgs e) { if (e.Key == "Escape") MenuBlendId = null; }
-    private void MoreTeaBoard(BlendRecord blend) { MenuBlendId = null; BeginTeaBoard(blend); }
+    private void ToggleMore(BlendRecord blend)
+    {
+        if (Busy) return;
+        if (MenuBlendId == blend.Id) { CloseMore(); return; }
+        MenuBlendId = blend.Id;
+        MorePopupGeneration++;
+        OpenMoreAfterRender = true;
+    }
+    private void CloseMore() { MenuBlendId = null; OpenMoreAfterRender = false; }
+    [JSInvokable]
+    public Task MorePopupClosedAsync(long generation) => InvokeAsync(() =>
+    {
+        if (generation == MorePopupGeneration && MenuBlendId is not null) { CloseMore(); StateHasChanged(); }
+    });
+    private void MoreTeaBoard(BlendRecord blend) { CloseMore(); BeginTeaBoard(blend); }
 
     private async Task OpenSummaryAsync(BlendRecord blend)
     {
@@ -434,7 +469,95 @@ public partial class CreateBlend
         finally { Busy = false; }
     }
 
-    private async Task DownloadAsync(BlendRecord blend)
+    private async Task OpenStoresAsync(BlendRecord blend)
+    {
+        CloseMore();
+        if (Busy || Closing) return;
+        Busy = true; Error = Success = null;
+        try
+        {
+            var company = await CheckContextAsync(); if (company is null) return;
+            if (!CanViewSummary) { Error = "Your role no longer has the Create Blend Print permission."; return; }
+            Selected = blend;
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) { Selected = null; return; }
+            InstructionItems = StoresInstructions.Get(owned.Id, company.MappingId);
+            InstructionText = ""; InstructionTarget = null;
+            OpenDialog(DialogKind.Stores);
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { Selected = null; ReportFailure(ex, "load stores instructions"); }
+        finally { Busy = false; }
+    }
+
+    private void ConfirmInstructionRemoval(StoresInstructionRecord item)
+    {
+        if (Busy || Closing || !CanEdit || Dialog != DialogKind.Stores) return;
+        InstructionTarget = item; Error = Success = null;
+    }
+    private void CancelInstructionRemoval() { if (!Busy && !Closing) { InstructionTarget = null; Error = null; } }
+
+    private async Task AddInstructionAsync()
+    {
+        if (Busy || Closing || Dialog != DialogKind.Stores || Selected is null) return;
+        Busy = true; Error = Success = null;
+        try
+        {
+            var company = await CheckContextAsync("create"); if (company is null) return;
+            if (!CanViewSummary) { Error = "Your role no longer has the Create Blend Print permission."; return; }
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) return;
+            InstructionItems = StoresInstructions.Add(owned.Id, company.MappingId, InstructionText);
+            InstructionText = ""; InstructionTarget = null; Success = "Instruction added.";
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { ReportFailure(ex, "add the stores instruction"); }
+        finally { Busy = false; }
+    }
+
+    private async Task RemoveInstructionAsync()
+    {
+        if (Busy || Closing || Dialog != DialogKind.Stores || Selected is null || InstructionTarget is null) return;
+        Busy = true; Error = Success = null;
+        try
+        {
+            var company = await CheckContextAsync("edit"); if (company is null) return;
+            if (!CanViewSummary) { Error = "Your role no longer has the Create Blend Print permission."; return; }
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) return;
+            InstructionItems = StoresInstructions.Remove(owned.Id, company.MappingId, InstructionTarget.Id);
+            InstructionTarget = null; Success = "Instruction removed.";
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { ReportFailure(ex, "remove the stores instruction"); }
+        finally { Busy = false; }
+    }
+
+    private async Task PrintInstructionsAsync()
+    {
+        if (Busy || Closing || Dialog != DialogKind.Stores || Selected is null) return;
+        Busy = true; Error = Success = null;
+        try
+        {
+            var company = await CheckContextAsync(); if (company is null) return;
+            if (!CanViewSummary) { Error = "Your role no longer has the Create Blend Print permission."; return; }
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) return;
+            InstructionItems = StoresInstructions.Get(owned.Id, company.MappingId);
+            if (InstructionItems.Count == 0) { Error = "Add an instruction before printing."; return; }
+            if (string.IsNullOrWhiteSpace(owned.BlendNo)) { Error = "The blend number is unavailable. Reopen the blend and try again."; return; }
+            if (Environment.IsDevelopment())
+            {
+                var document = StoresPdf.Generate(company.Name, owned.BlendNo, InstructionItems);
+                ReportModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/pdf-report-viewer.js");
+                await ReportModule.InvokeVoidAsync("showPdf", document, $"Stores Instructions - {owned.BlendNo}");
+            }
+            else
+            {
+                DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
+                await DialogModule.InvokeVoidAsync("printStoresInstructions", company.Name, owned.BlendNo, InstructionItems.Select(item => item.Instruction).ToArray());
+            }
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or JSException) { ReportFailure(ex, "print stores instructions"); }
+        finally { Busy = false; }
+    }
+
+    private string? DownloadPermissionReason(BlendRecord blend) => !CanPrint ? "Requires the Blend Reports Print permission." : blend.LineQty <= 0 ? "Add blend lines before downloading." : !blend.IsTeaBoardEnabled ? "Enable production before downloading." : null;
+
+    private async Task OpenDownloadOptionsAsync(BlendRecord blend)
     {
         MenuBlendId = null;
         if (Busy) return;
@@ -444,16 +567,38 @@ public partial class CreateBlend
         {
             var company = await CheckContextAsync(); if (company is null) return;
             if (!CanPrint) { Error = "Your role no longer has the Blend Reports Print permission."; return; }
-            var printedBy = await GetUserAsync(); if (printedBy is null) return;
-            var blendId = blend.Id;
-            var document = await Task.Run(() => BlendReports.Generate(blendId, BlendReportKind.BlendSheet, company.Name, company.MappingId, printedBy, company.DateFormat, new BlendReportOptions(true, true)));
-            ReportModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/BlendReports.razor.js");
-            await ReportModule.InvokeVoidAsync("downloadExcel", blend.BlendNo, document);
-            Success = $"Blend {blend.BlendNo} sheet downloaded.";
+            if (blend.LineQty <= 0 || !blend.IsTeaBoardEnabled) { Error = "Download is available only for blends with lines enabled for production."; return; }
+            Selected = blend;
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) { Selected = null; return; }
+            if (owned.LineQty <= 0 || !owned.IsTeaBoardEnabled) { Selected = null; Error = "Download is available only for blends with lines enabled for production."; return; }
+            OpenDialog(DialogKind.DownloadOptions);
         }
-        catch (BlendNotInCompanyException ex) { Error = ex.Message; }
-        catch (EmptyBlendReportException ex) { Error = ex.Message; }
-        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or JSException) { Logger.LogError(ex, "Unable to download blend sheet"); Error = "The blend sheet could not be downloaded. Please try again."; }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException) { Selected = null; ReportFailure(ex, "open blend download options"); }
+        finally { Busy = false; }
+    }
+
+    private async Task DownloadFileAsync(BlendDownloadKind kind)
+    {
+        if (Busy || Dialog != DialogKind.DownloadOptions || Selected is null) return;
+        Busy = true;
+        Error = Success = null;
+        try
+        {
+            var company = await CheckContextAsync(); if (company is null) return;
+            if (!CanPrint) { Error = "Your role no longer has the Blend Reports Print permission."; return; }
+            var selected = Selected;
+            var owned = OwnedBlend(company.MappingId, false); if (owned is null) return;
+            if (owned.Id != selected.Id || owned.LineQty <= 0 || !owned.IsTeaBoardEnabled) { Error = "Download is available only for blends with lines enabled for production."; return; }
+            var file = await Task.Run(() => BlendDownloads.Generate(owned.Id, owned.BlendNo ?? selected.BlendNo ?? "blend", kind));
+            DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
+            await DialogModule.InvokeVoidAsync("downloadFile", file.FileName, file.ContentType, file.Content);
+            Success = $"{file.FileName} downloaded.";
+        }
+        catch (Exception ex) when (ex is SqlException or ArgumentException or InvalidOperationException or JSException)
+        {
+            Logger.LogError(ex, "Unable to download blend export for {CompanyId}", CompanyId);
+            Error = "The blend export could not be downloaded. Please try again.";
+        }
         finally { Busy = false; }
     }
 
@@ -620,5 +765,5 @@ public partial class CreateBlend
         public decimal? ExportQty { get; set; }
         public DateTime? CompletionDate { get; set; } = DateTime.Today;
     }
-    private enum DialogKind { None, Blend, Delete, TeaBoard, Lines, Summary, Remove, Stock, AddStraight, AddBalance }
+    private enum DialogKind { None, Blend, Delete, TeaBoard, Lines, DownloadOptions, Summary, Stores, Remove, Stock, AddStraight, AddBalance }
 }

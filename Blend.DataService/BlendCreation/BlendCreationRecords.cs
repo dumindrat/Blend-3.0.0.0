@@ -110,6 +110,29 @@ public sealed class BlendHeaderRecord
     public decimal ExportQty { get; set; }
 }
 
+public sealed class BlendExportStraightLineRecord
+{
+    public string? SaleDate { get; set; }
+    public string? SaleCode { get; set; }
+    public string? BrokerCode { get; set; }
+    public string? LotNo { get; set; }
+    public string? Invoice { get; set; }
+    public string? GardenMark { get; set; }
+    public string? Grade { get; set; }
+    public string? Rate { get; set; }
+    public string? Qty { get; set; }
+    public string? Value { get; set; }
+}
+
+public sealed class BlendExportBalanceRecord
+{
+    public string? ClosedDate { get; set; }
+    public string? BlendNo { get; set; }
+    public string? BB { get; set; }
+    public string? BG { get; set; }
+    public string? ClosedRate { get; set; }
+}
+
 public sealed class BlendCloseSummaryRecord
 {
     public decimal? ExportQty { get; set; }

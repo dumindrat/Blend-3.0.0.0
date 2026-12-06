@@ -22,6 +22,10 @@ public sealed class BlendCreationDataServiceTests
         Check(mapper, "trn_BlendInfoGetById", ("blendId", 5L));
         service.GetBlendCloseSummary(5);
         Check(mapper, "trn_BlendCategorizeGetByBlendId", ("blendId", 5L));
+        service.GetBlendExportStraightLines(5);
+        Check(mapper, "trn_DownloadAsycudaDataL", ("BlendId", 5L));
+        service.GetBlendExportBalances(5);
+        Check(mapper, "trn_DownloadAsycudaDataB", ("BlendId", 5L));
         service.GetAllocations(5, "BB");
         Check(mapper, "trn_BlendAllocationsGetByBlendId", ("BlendId", 5L), ("ItemType", "BB"));
         service.GetAllocationsByBoxNo("BOX");

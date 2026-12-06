@@ -189,6 +189,8 @@ public sealed class BlendReportsComponentTests
         public BlendDetails GetBlendById(long id) => throw new NotSupportedException();
         public BlendHeaderRecord? GetBlendInfoById(long id) => throw new NotSupportedException();
         public BlendTraceSummary GetBlendTraceSummary(long id) => throw new NotSupportedException();
+        public IReadOnlyList<BlendExportStraightLineRecord> GetBlendExportStraightLines(long id) => throw new NotSupportedException();
+        public IReadOnlyList<BlendExportBalanceRecord> GetBlendExportBalances(long id) => throw new NotSupportedException();
         public IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsById(long id, string itemType) => throw new NotSupportedException();
         public IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsByBoxNo(string boxNo) => throw new NotSupportedException();
         public IReadOnlyList<StraightLineStockRecord> GetStraightLineStock(string search, int companyId, string? searchBy) => throw new NotSupportedException();

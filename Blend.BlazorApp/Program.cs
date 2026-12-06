@@ -107,6 +107,8 @@ builder.Services.AddScoped<ITeaStandardService, TeaStandardService>();
 builder.Services.AddScoped<ITeaStandardDataService, TeaStandardDataService>();
 builder.Services.AddScoped<IPurchaseService, PurchaseService>();
 builder.Services.AddScoped<IBlendCreationService, BlendCreationService>();
+builder.Services.AddScoped<IStoresInstructionService, StoresInstructionService>();
+builder.Services.AddSingleton<StoresInstructionPdfService>();
 builder.Services.AddScoped<IPurchaseUploadLogService, PurchaseUploadLogService>();
 builder.Services.AddScoped<IPurchaseReportService, PurchaseReportService>();
 builder.Services.AddScoped<IPurchaseReportDataService, PurchaseReportDataService>();
@@ -115,6 +117,7 @@ builder.Services.AddScoped<Blend.DataService.Reports.Blend.IBlendReportDataServi
 builder.Services.AddSingleton<BlendReportPdfService>();
 builder.Services.AddSingleton<BlendReportExcelService>();
 builder.Services.AddScoped<IBlendSheetReportService, BlendSheetReportService>();
+builder.Services.AddScoped<IBlendExportDownloadService, BlendExportDownloadService>();
 builder.Services.AddSingleton<SalesSummaryPdfService>();
 builder.Services.AddScoped<SalesSummaryReportService>(services =>
 {
@@ -162,6 +165,13 @@ builder.Services.AddScoped<IBlendCreationDataService>(services =>
     if (string.IsNullOrWhiteSpace(connectionString))
         throw new InvalidOperationException("Configure ConnectionStrings:BlendData before using business data services.");
     return new BlendCreationDataService(services.GetRequiredService<IStoredProcedureMapper>(), () => new SqlConnection(connectionString));
+});
+builder.Services.AddScoped<IStoresInstructionDataService>(services =>
+{
+    var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString("BlendData");
+    if (string.IsNullOrWhiteSpace(connectionString))
+        throw new InvalidOperationException("Configure ConnectionStrings:BlendData before using business data services.");
+    return new StoresInstructionDataService(() => new SqlConnection(connectionString));
 });
 builder.Services.AddScoped<IStoredProcedureMapper>(services =>
 {

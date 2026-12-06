@@ -62,6 +62,18 @@ public sealed class BlendCreationService : IBlendCreationService
         return new(closeInfo, groups, allocations);
     }
 
+    public IReadOnlyList<BlendExportStraightLineRecord> GetBlendExportStraightLines(long id)
+    {
+        ValidateId(id, nameof(id));
+        return _dataService.GetBlendExportStraightLines(id);
+    }
+
+    public IReadOnlyList<BlendExportBalanceRecord> GetBlendExportBalances(long id)
+    {
+        ValidateId(id, nameof(id));
+        return _dataService.GetBlendExportBalances(id);
+    }
+
     public IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsById(long id, string itemType)
     {
         ValidateId(id, nameof(id));

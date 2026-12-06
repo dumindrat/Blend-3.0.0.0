@@ -69,6 +69,19 @@ public sealed class BlendCreationServiceTests
     }
 
     [TestMethod]
+    public void ExportReadsValidateBlendIdAndReturnStoredProcedureRows()
+    {
+        var lines = new[] { new BlendExportStraightLineRecord { SaleCode = "5" } };
+        var balances = new[] { new BlendExportBalanceRecord { BlendNo = "B-1" } };
+        var data = new FakeData { ExportStraightLines = lines, ExportBalances = balances };
+        var service = new BlendCreationService(data);
+        Assert.AreSame(lines, service.GetBlendExportStraightLines(1));
+        Assert.AreSame(balances, service.GetBlendExportBalances(1));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetBlendExportStraightLines(0));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetBlendExportBalances(0));
+    }
+
+    [TestMethod]
     public void BoxLookupPreservesEachStockLineAndRejectsDuplicateRows()
     {
         var first = new StraightLineStockRecord { Id = 1, Qty = 2, RowVersion = [1] };
@@ -107,6 +120,8 @@ public sealed class BlendCreationServiceTests
         public IReadOnlyList<StraightLineStockRecord> Stock { get; set; } = [];
         public BlendCloseSummaryRecord? CloseInfo { get; set; }
         public IReadOnlyList<BlendAllocationRecord> Allocations { get; set; } = [];
+        public IReadOnlyList<BlendExportStraightLineRecord> ExportStraightLines { get; set; } = [];
+        public IReadOnlyList<BlendExportBalanceRecord> ExportBalances { get; set; } = [];
         public List<string> AllocationTypes { get; } = [];
         public Exception? Failure { get; set; }
         public IReadOnlyList<BlendRecord> GetBlends(string search, int companyId) { Search = search; return Blends; }
@@ -114,6 +129,8 @@ public sealed class BlendCreationServiceTests
         public IReadOnlyList<BlendDetailRecord> GetBlendDetails(long blendId) { if (Failure != null) throw Failure; return Details; }
         public BlendHeaderRecord? GetBlendInfo(long blendId) => null;
         public BlendCloseSummaryRecord? GetBlendCloseSummary(long blendId) => CloseInfo;
+        public IReadOnlyList<BlendExportStraightLineRecord> GetBlendExportStraightLines(long blendId) => ExportStraightLines;
+        public IReadOnlyList<BlendExportBalanceRecord> GetBlendExportBalances(long blendId) => ExportBalances;
         public IReadOnlyList<BlendAllocationRecord> GetAllocations(long blendId, string itemType) { AllocationTypes.Add(itemType); return Allocations; }
         public IReadOnlyList<BlendAllocationRecord> GetAllocationsByBoxNo(string boxNo) => [];
         public IReadOnlyList<StraightLineStockRecord> SearchStraightLineStock(string search, int companyId, string searchBy) { Search = search; SearchBy = searchBy; return []; }

@@ -61,7 +61,9 @@ The `/DocumentNumbers` page lists document numbers for the active working compan
 
 ## Create Blend: More menu
 
-Each blend on **Operations > Create Blend** has a **More** popup (Escape or an outside click closes it) with: Production/Trial enable (moved from the row), **Download** (Blend Sheet Excel with values; needs the Blend Reports Print permission), **View Summary** (requires the Create Blend Print permission) and **Stores Instruction** (disabled placeholder, coming soon).
+Each blend on **Operations > Create Blend** has a compact **More** popup above the button (Escape or an outside click closes it) with: Production/Trial enable (moved from the row), **Download** (requires the Blend Reports Print permission and offers the legacy two-sheet SL/BL Excel workbook, Straight Lines text, and Blend Balances text), **View Summary** and **Stores Instruction** (both require the Create Blend Print permission). Download is available only when the blend has lines and is enabled for production; the workbook is emitted as a valid `.xlsx` file.
+
+Stores Instruction lists and prints the selected blend's instructions. Adding requires Create permission; removing requires Edit permission and confirmation. Instructions are limited to 200 characters by the legacy database. In Development, Print opens a PDF preview under the QuestPDF evaluation license; elsewhere it opens the browser print dialog, which may also offer Save as PDF. The legacy Crystal report layout could not be replicated exactly.
 
 View Summary follows the legacy Summary: close information from `trn_BlendCategorizeGetByBlendId`, MS-OL, PS and BL line totals and items, and BB and STDBG allocations. Missing close information or fields are shown as unavailable rather than treated as zero or No. Its MS-OL selection retains the legacy predicate, which can overlap BL when an MS item is not a line.
 

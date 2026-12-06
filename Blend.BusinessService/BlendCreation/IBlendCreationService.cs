@@ -9,6 +9,8 @@ public interface IBlendCreationService
     BlendDetails GetBlendById(long id);
     BlendHeaderRecord? GetBlendInfoById(long id);
     BlendTraceSummary GetBlendTraceSummary(long id);
+    IReadOnlyList<BlendExportStraightLineRecord> GetBlendExportStraightLines(long id);
+    IReadOnlyList<BlendExportBalanceRecord> GetBlendExportBalances(long id);
     IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsById(long id, string itemType);
     IReadOnlyList<BlendAllocationRecord> GetBlendAllocationsByBoxNo(string boxNo);
     IReadOnlyList<StraightLineStockRecord> GetStraightLineStock(string search, int companyId, string? searchBy);

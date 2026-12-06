@@ -29,6 +29,10 @@ public sealed class BlendCreationDataService : IBlendCreationDataService
         _mapper.QuerySingleOrDefault<BlendHeaderRecord>("trn_BlendInfoGetById", new { blendId });
     public BlendCloseSummaryRecord? GetBlendCloseSummary(long blendId) =>
         _mapper.QuerySingleOrDefault<BlendCloseSummaryRecord>("trn_BlendCategorizeGetByBlendId", new { blendId });
+    public IReadOnlyList<BlendExportStraightLineRecord> GetBlendExportStraightLines(long blendId) =>
+        _mapper.Query<BlendExportStraightLineRecord>("trn_DownloadAsycudaDataL", new { BlendId = blendId });
+    public IReadOnlyList<BlendExportBalanceRecord> GetBlendExportBalances(long blendId) =>
+        _mapper.Query<BlendExportBalanceRecord>("trn_DownloadAsycudaDataB", new { BlendId = blendId });
     public IReadOnlyList<BlendAllocationRecord> GetAllocations(long blendId, string itemType) =>
         _mapper.Query<BlendAllocationRecord>("trn_BlendAllocationsGetByBlendId", new { BlendId = blendId, ItemType = itemType });
     public IReadOnlyList<BlendAllocationRecord> GetAllocationsByBoxNo(string boxNo) =>

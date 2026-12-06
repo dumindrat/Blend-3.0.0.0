@@ -41,3 +41,12 @@
 /Blend.BuisnessEntities/obj/Debug/Blend.BuisnessEntities.csproj.FileListAbsolute.txt
 /Blend.BuisnessEntities/obj/Debug/Blend.BuisnessEntities.csproj.CoreCompileInputs.cache
 /Blend.BlazorApp.Tests/bin/Release/net10.0
+/session-state/files/stores-business-tests/bin/Blend.BusinessService.Tests/debug
+/session-state/files/stores-business-tests/bin
+/session-state/files/stores-business-tests/obj/Blend.BusinessService/debug
+/session-state/files/stores-business-tests/obj/Blend.BusinessService.Tests/debug
+/session-state/files/stores-business-tests/obj
+/session-state/files/stores-data-tests/bin
+/session-state/files/stores-data-tests/obj/Blend.DataService/debug
+/session-state/files/stores-data-tests/obj
+/session-state/files/stores-validation
