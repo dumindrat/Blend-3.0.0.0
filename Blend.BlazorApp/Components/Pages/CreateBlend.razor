@@ -81,19 +81,29 @@ else
             </ul></div>
         }
     </section>
-    <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null) @(Dialog is DialogKind.Blend or DialogKind.Lines or DialogKind.Stock ? "blend-editor-drawer" : null) @(Dialog == DialogKind.Lines ? "blend-lines-drawer" : null) @(Dialog == DialogKind.Blend ? "blend-form-drawer" : null) @(Dialog == DialogKind.Summary ? "blend-editor-drawer blend-summary-drawer" : null) @(Dialog == DialogKind.DownloadOptions ? "blend-editor-drawer blend-download-drawer" : null) @(Dialog == DialogKind.Stores ? "blend-editor-drawer blend-stores-drawer" : null)" aria-labelledby="blend-dialog-title">
+    <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null) @(Dialog is DialogKind.Blend or DialogKind.Lines or DialogKind.Stock or DialogKind.AddStraight ? "blend-editor-drawer" : null) @(Dialog == DialogKind.Lines ? "blend-lines-drawer" : null) @(Dialog == DialogKind.AddStraight ? "blend-straight-drawer" : null) @(Dialog == DialogKind.Blend ? "blend-form-drawer" : null) @(Dialog == DialogKind.Summary ? "blend-editor-drawer blend-summary-drawer" : null) @(Dialog == DialogKind.DownloadOptions ? "blend-editor-drawer blend-download-drawer" : null) @(Dialog == DialogKind.Stores ? "blend-editor-drawer blend-stores-drawer" : null)" aria-labelledby="blend-dialog-title">
         @if (Dialog != DialogKind.None)
         {
             <div class="modal-heading">
                 @if (Dialog == DialogKind.Lines && Selected is not null)
                 {
-                    <div class="blend-lines-heading"><h2 id="blend-dialog-title">@DialogTitle</h2>
-                        <dl class="blend-lines-summary" aria-label="Blend details">
+                    <div class="blend-detail-heading"><h2 id="blend-dialog-title">@DialogTitle</h2>
+                        <dl class="blend-detail-chips" aria-label="Blend details">
                             <div><dt>Blend no</dt><dd>@Selected.BlendNo</dd></div>
                             <div><dt>Export qty</dt><dd>@FormatAmount(Selected.ExportQty)</dd></div>
                             <div><dt>Total line qty</dt><dd>@FormatAmount(Details?.Quantity)</dd></div>
                             <div><dt>Blend rate</dt><dd>@FormatAmount(Details?.AverageRate)</dd></div>
                             <div><dt>Status</dt><dd><span class="blend-lines-status">@Selected.CloseStatus @(Selected.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</span></dd></div>
+                        </dl></div>
+                }
+                else if (Dialog == DialogKind.AddStraight && StraightGroup is not null)
+                {
+                    <div class="blend-detail-heading"><h2 id="blend-dialog-title">@DialogTitle</h2>
+                        <dl class="blend-detail-chips" aria-label="Stock details">
+                            <div><dt>Box</dt><dd>@(StraightGroup.First?.BoxNo ?? StraightGroup.Repeated?.BoxNo)</dd></div>
+                            <div><dt>Blend</dt><dd>@Selected?.BlendNo</dd></div>
+                            @if (StraightGroup.First is not null) { <div><dt>Available</dt><dd>@FormatAmount(StraightGroup.First.Qty) kg (@FormatAmount(StraightGroup.First.Packs) packs)</dd></div> }
+                            @if (StraightGroup.Repeated is not null) { <div><dt>Repeated available</dt><dd>@FormatAmount(StraightGroup.Repeated.Qty) kg (@FormatAmount(StraightGroup.Repeated.Packs) packs)</dd></div> }
                         </dl></div>
                 }
                 else
@@ -261,26 +271,44 @@ else
             }
             else if (Dialog == DialogKind.AddStraight && StraightGroup is not null)
             {
-                <dl class="modal-summary" aria-label="Stock details">
-                    <div><dt>Box</dt><dd>@(StraightGroup.First?.BoxNo ?? StraightGroup.Repeated?.BoxNo)</dd></div>
-                    <div><dt>Available</dt><dd>@FormatAmount(StraightGroup.First?.Qty) kg (@FormatAmount(StraightGroup.First?.Packs) packs)</dd></div>
-                    @if (StraightGroup.Repeated is not null) { <div><dt>Repeated available</dt><dd>@FormatAmount(StraightGroup.Repeated.Qty) kg (@FormatAmount(StraightGroup.Repeated.Packs) packs)</dd></div> }
-                </dl>
-                <div class="broker-form-grid"><div><label for="add-mode">Allocate by</label><select id="add-mode" class="form-control" value="@(AddByQty ? "qty" : "packs")" @onchange="OnAddModeChanged" disabled="@Busy"><option value="packs">Packs</option><option value="qty">Quantity</option></select></div></div>
-                <fieldset class="broker-form-grid" disabled="@Busy">
-                    @if (StraightGroup.First is not null)
-                    {
-                        <div><label for="add-packs1">Packs</label><InputNumber id="add-packs1" class="form-control" step="1" disabled="@AddByQty" @bind-Value="Packs1" /></div>
-                        <div><label for="add-qty1">Qty</label><InputNumber id="add-qty1" class="form-control" step="0.01" disabled="@(!AddByQty)" @bind-Value="Qty1" /></div>
-                    }
-                    @if (StraightGroup.Repeated is not null)
-                    {
-                        <div><label for="add-packs2">Repeated packs</label><InputNumber id="add-packs2" class="form-control" step="1" disabled="@AddByQty" @bind-Value="Packs2" /></div>
-                        <div><label for="add-qty2">Repeated qty</label><InputNumber id="add-qty2" class="form-control" step="0.01" disabled="@(!AddByQty)" @bind-Value="Qty2" /></div>
-                    }
-                </fieldset>
-                <p>Total qty to add: <strong>@FormatAmount(PlannedFirst.Qty + PlannedRepeated.Qty)</strong></p>
-                <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="BeginStock" disabled="@Busy">Cancel</button><button class="button button-primary" type="button" @onclick="AddStraightAsync" disabled="@Busy">Add to blend</button></div>
+                <section class="blend-straight-card" aria-labelledby="straight-allocation-heading">
+                    <div class="blend-straight-card__heading">
+                        <div><h3 id="straight-allocation-heading">Line allocation</h3><p>Enter the packs or quantity to add to this blend.</p></div>
+                        <div class="blend-straight-mode"><label for="add-mode">Allocate by</label><select id="add-mode" class="form-control" value="@(AddByQty ? "qty" : "packs")" @onchange="OnAddModeChanged" disabled="@Busy"><option value="packs">Packs</option><option value="qty">Quantity</option></select></div>
+                    </div>
+                    <div class="blend-straight-allocation-scroll" role="region" aria-label="Straight line allocation" tabindex="0">
+                    <table class="blend-straight-allocation">
+                        <colgroup><col class="allocation-line" /><col class="allocation-input" /><col class="allocation-value" /><col class="allocation-input" /><col class="allocation-value" /><col class="allocation-value" /></colgroup>
+                        <thead><tr><th scope="col">Line</th><th scope="col">Packs</th><th scope="col">Net</th><th scope="col">Required qty</th><th scope="col">Stock</th><th scope="col">Reduced</th></tr></thead>
+                        <tbody>
+                            @if (StraightGroup.First is not null)
+                            {
+                                <tr><th scope="row">First</th><td>
+                                    @if (AddByQty) { <input id="add-packs1" class="form-control" aria-label="First packs" value="@FormatAmount(PlannedFirst.Packs)" disabled /> }
+                                    else { <InputNumber id="add-packs1" class="form-control" aria-label="First packs" step="1" disabled="@Busy" @bind-Value="Packs1" /> }
+                                    <small>Available: @FormatAmount(StraightGroup.First.Packs)</small></td>
+                                    <td>@FormatAmount(StraightGroup.First.NetWeight)</td><td>
+                                    @if (AddByQty) { <InputNumber id="add-qty1" class="form-control" aria-label="First required quantity" step="0.01" disabled="@Busy" @bind-Value="Qty1" /> }
+                                    else { <input id="add-qty1" class="form-control" aria-label="First required quantity" value="@FormatAmount(PlannedFirst.Qty)" disabled /> }</td>
+                                    <td>@FormatAmount(StraightGroup.First.Qty)</td><td>@FormatAmount(StraightGroup.First.ReducedQty)</td></tr>
+                            }
+                            @if (StraightGroup.Repeated is not null)
+                            {
+                                <tr><th scope="row">Repeated</th><td>
+                                    @if (AddByQty) { <input id="add-packs2" class="form-control" aria-label="Repeated packs" value="@FormatAmount(PlannedRepeated.Packs)" disabled /> }
+                                    else { <InputNumber id="add-packs2" class="form-control" aria-label="Repeated packs" step="1" disabled="@Busy" @bind-Value="Packs2" /> }
+                                    <small>Available: @FormatAmount(StraightGroup.Repeated.Packs)</small></td>
+                                    <td>@FormatAmount(StraightGroup.Repeated.NetWeight)</td><td>
+                                    @if (AddByQty) { <InputNumber id="add-qty2" class="form-control" aria-label="Repeated required quantity" step="0.01" disabled="@Busy" @bind-Value="Qty2" /> }
+                                    else { <input id="add-qty2" class="form-control" aria-label="Repeated required quantity" value="@FormatAmount(PlannedRepeated.Qty)" disabled /> }</td>
+                                    <td>@FormatAmount(StraightGroup.Repeated.Qty)</td><td>@FormatAmount(StraightGroup.Repeated.ReducedQty)</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                    <p class="blend-straight-total"><span>Total qty to add:</span> <strong>@FormatAmount(PlannedFirst.Qty + PlannedRepeated.Qty)</strong></p>
+                </section>
+                <div class="modal-actions blend-straight-actions"><button class="button button-quiet" type="button" @onclick="BeginStock" disabled="@Busy">Cancel</button><button class="button button-primary" type="button" @onclick="AddStraightAsync" disabled="@Busy">Add to blend</button></div>
             }
             else if (Dialog == DialogKind.AddBalance && BalanceTarget is not null)
             {

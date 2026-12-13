@@ -41,7 +41,7 @@ public partial class CreateBlend
     private string StockMode = "StraightLine", SearchBy = "BoxNo", StockSearch = "";
     private bool Loading = true, Busy, Closing, CanView, CanCreate, CanEdit, CanDelete, CanPrint, CanViewSummary, OpenAfterRender, FocusBlendNoAfterRender, AddByQty;
     private int? MenuBlendId;
-    private bool OpenMoreAfterRender;
+    private bool OpenMoreAfterRender, FocusStraightAfterRender;
     private long MorePopupGeneration;
     private decimal? Packs1, Qty1, Packs2, Qty2, BalanceQty;
     private DialogKind Dialog;
@@ -135,6 +135,13 @@ public partial class CreateBlend
             FocusBlendNoAfterRender = false;
             if (BlendNoInput?.Element is { } element) await element.FocusAsync();
         }
+        if (FocusStraightAfterRender && Dialog == DialogKind.AddStraight && StraightGroup is not null && !Busy && !Closing)
+        {
+            FocusStraightAfterRender = false;
+            var inputId = $"add-{(AddByQty ? "qty" : "packs")}{(StraightGroup.First is not null ? "1" : "2")}";
+            DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
+            await DialogModule.InvokeVoidAsync("focusStraightAllocation", DialogElement, inputId);
+        }
     }
 
     [JSInvokable]
@@ -212,7 +219,7 @@ public partial class CreateBlend
     }
 
     private void OpenDialog(DialogKind kind) { Dialog = kind; Error = null; Success = null; OpenAfterRender = true; }
-    private void ShowDialog(DialogKind kind) { Dialog = kind; Error = null; }
+    private void ShowDialog(DialogKind kind) { Dialog = kind; Error = null; FocusStraightAfterRender = false; }
     private async Task CloseDialogAsync()
     {
         if (Busy || Closing) return;
@@ -222,12 +229,20 @@ public partial class CreateBlend
             if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
             Dialog = DialogKind.None; Selected = null; Details = null; TraceSummary = null; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; Error = null;
             InstructionItems = []; InstructionTarget = null; InstructionText = "";
-            FocusBlendNoAfterRender = false;
+            FocusBlendNoAfterRender = false; FocusStraightAfterRender = false;
         }
         finally { Closing = false; }
     }
     private void BackToLines() { if (Busy || Closing) return; RemoveTarget = null; StraightGroup = null; BalanceTarget = null; ShowDialog(DialogKind.Lines); }
-    private void OnAddModeChanged(ChangeEventArgs e) => AddByQty = e.Value?.ToString() == "qty";
+    private void OnAddModeChanged(ChangeEventArgs e)
+    {
+        var first = PlannedFirst;
+        var repeated = PlannedRepeated;
+        Packs1 = first.Packs; Qty1 = first.Qty;
+        Packs2 = repeated.Packs; Qty2 = repeated.Qty;
+        AddByQty = e.Value?.ToString() == "qty";
+        FocusStraightAfterRender = true;
+    }
 
     private async Task SearchKeyAsync(KeyboardEventArgs e) { if (e.Key == "Enter") await SearchAsync(); }
     private async Task SearchAsync()

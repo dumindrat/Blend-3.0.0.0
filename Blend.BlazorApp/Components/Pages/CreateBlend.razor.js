@@ -48,6 +48,13 @@ export function show(dialog, callback, cancelMethod) {
     }
 }
 
+export function focusStraightAllocation(dialog, inputId) {
+    const input = dialog.querySelector(`#${inputId}`);
+    if (!(input instanceof HTMLInputElement) || input.disabled) throw new Error("The allocation input is unavailable.");
+    input.focus();
+    input.select();
+}
+
 export async function close(dialog) {
     if (dialog.open && shouldAnimate(dialog)) {
         const animation = dialog.animate([{ transform: "translateX(0)" }, { transform: "translateX(100%)" }], { duration, easing: "ease-in", fill: "forwards" });
