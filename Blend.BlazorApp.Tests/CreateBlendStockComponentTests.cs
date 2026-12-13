@@ -91,7 +91,7 @@ public sealed class CreateBlendStockComponentTests
         fixture.Blends.Details = [new() { BlendDetailId = 10, BoxNo = "BOX-1", Qty = 5 }];
         var page = fixture.Context.RenderComponent<CreateBlend>();
         Click(page, "Lines");
-        var summary = page.Find("dialog .blend-lines-summary[aria-label='Blend details']");
+        var summary = page.Find("dialog .modal-heading .blend-detail-chips[aria-label='Blend details']");
         Assert.AreEqual(5, summary.QuerySelectorAll("dt").Length);
         StringAssert.Contains(summary.TextContent, "BLEND-1");
         StringAssert.Contains(summary.TextContent, "5.00");
@@ -144,6 +144,116 @@ public sealed class CreateBlendStockComponentTests
         Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
         Assert.AreEqual(("all", 2, "BoxNo"), fixture.Blends.Requests.Last());
         Assert.IsTrue(page.Find("dialog tbody").TextContent.Contains("BOX-ALL", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void StraightLineDetailsAppearInHeaderAndAllocationRemainsUsable(bool repeated)
+    {
+        using var fixture = new Fixture();
+        fixture.Blends.IncludeRepeatedStock = repeated;
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "Lines");
+        Click(page, "Add lines");
+        Click(page, "Add");
+
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-editor-drawer"));
+        Assert.IsTrue(page.Find("dialog").ClassList.Contains("blend-straight-drawer"));
+        Assert.AreEqual("Add straight line", page.Find("#blend-dialog-title").TextContent.Trim());
+        Assert.AreEqual(2, page.FindAll(".blend-straight-allocation col.allocation-input").Count);
+        Assert.AreEqual("Line allocation", page.Find(".blend-straight-card #straight-allocation-heading").TextContent.Trim());
+        Assert.IsNotNull(page.Find(".blend-straight-mode #add-mode"));
+        Assert.IsNotNull(page.Find(".blend-straight-card .blend-straight-total"));
+        var details = page.Find("dialog .modal-heading .blend-detail-chips[aria-label='Stock details']");
+        Assert.AreEqual(repeated ? 4 : 3, details.QuerySelectorAll("dt").Length);
+        StringAssert.Contains(details.TextContent, "BOX-ALL");
+        StringAssert.Contains(details.TextContent, "BLEND-1");
+        StringAssert.Contains(details.TextContent, "1.00 kg (1.00 packs)");
+        Assert.AreEqual(repeated, details.TextContent.Contains("Repeated available", StringComparison.Ordinal));
+        if (repeated) StringAssert.Contains(details.TextContent, "6.00 kg (2.00 packs)");
+        Assert.AreEqual(repeated, page.FindAll("#add-packs2").Count == 1);
+        Assert.IsTrue(page.Find("#add-qty1").HasAttribute("disabled"));
+        page.Find("#add-mode").Change("qty");
+        Assert.IsFalse(page.Find("#add-qty1").HasAttribute("disabled"));
+        Assert.IsTrue(page.Find("#add-packs1").HasAttribute("disabled"));
+        Assert.AreEqual("add-qty1", fixture.DownloadModule.Invocations.Last(call => call.Identifier == "focusStraightAllocation").Arguments[1]);
+        page.Find("#add-mode").Change("packs");
+        Assert.AreEqual("add-packs1", fixture.DownloadModule.Invocations.Last(call => call.Identifier == "focusStraightAllocation").Arguments[1]);
+        Click(page, "Cancel");
+        Assert.IsFalse(page.Find("dialog").ClassList.Contains("blend-straight-drawer"));
+        Assert.AreEqual("Add lines", page.Find("#blend-dialog-title").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void RepeatedLineCalculatesQuantitiesAndAddsBothLines()
+    {
+        using var fixture = new Fixture();
+        fixture.Blends.IncludeRepeatedStock = true;
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "Lines"); Click(page, "Add lines"); Click(page, "Add");
+        var grid = page.Find("[aria-label='Straight line allocation']");
+        CollectionAssert.AreEqual(new[] { "First", "Repeated" }, grid.QuerySelectorAll("tbody th").Select(th => th.TextContent.Trim()).ToArray());
+        StringAssert.Contains(grid.TextContent, "Reduced");
+        StringAssert.Contains(grid.TextContent, "0.50");
+        page.Find("#add-packs2").Change("1");
+        Assert.AreEqual("3.00", page.Find("#add-qty2").GetAttribute("value"));
+        StringAssert.Contains(page.Find("dialog").TextContent, "Total qty to add: 4.00");
+        page.Find("#add-mode").Change("qty");
+        Assert.AreEqual("3", page.Find("#add-qty2").GetAttribute("value"));
+        page.Find("#add-qty2").Change("4");
+        Assert.AreEqual("2.00", page.Find("#add-packs2").GetAttribute("value"));
+        page.Find("#add-qty2").Change("7");
+        Click(page, "Add to blend");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "Quantity exceeds");
+        Assert.IsEmpty(fixture.Blends.AddedItems);
+        page.Find("#add-qty2").Change("4");
+        Click(page, "Add to blend");
+        Assert.HasCount(2, fixture.Blends.AddedItems);
+        Assert.AreEqual((1L, 1m, 1m), (fixture.Blends.AddedItems[0].StockId, fixture.Blends.AddedItems[0].Packs, fixture.Blends.AddedItems[0].BlendQty));
+        Assert.AreEqual((2L, 2m, 4m), (fixture.Blends.AddedItems[1].StockId, fixture.Blends.AddedItems[1].Packs, fixture.Blends.AddedItems[1].BlendQty));
+        Assert.AreEqual("Blend lines", page.Find("#blend-dialog-title").TextContent.Trim());
+    }
+
+    [TestMethod]
+    public void RepeatedLineCanBeAddedAloneAndExcessIsRejected()
+    {
+        using var fixture = new Fixture();
+        fixture.Blends.IncludeRepeatedStock = true;
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "Lines"); Click(page, "Add lines"); Click(page, "Add");
+        page.Find("#add-packs1").Change("0");
+        page.Find("#add-packs2").Change("3");
+        Click(page, "Add to blend");
+        StringAssert.Contains(page.Find("dialog [role=alert]").TextContent, "Packs exceed");
+        Assert.IsEmpty(fixture.Blends.AddedItems);
+        page.Find("#add-packs2").Change("1");
+        Click(page, "Add to blend");
+        Assert.HasCount(1, fixture.Blends.AddedItems);
+        Assert.AreEqual((2L, 1m, 3m), (fixture.Blends.AddedItems[0].StockId, fixture.Blends.AddedItems[0].Packs, fixture.Blends.AddedItems[0].BlendQty));
+    }
+
+    [TestMethod]
+    public void RepeatedStockWithoutFirstLineCanBeAllocated()
+    {
+        using var fixture = new Fixture();
+        fixture.Blends.IncludeRepeatedStock = true;
+        fixture.Blends.FirstStockMissing = true;
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        Click(page, "Lines"); Click(page, "Add lines"); Click(page, "Add");
+        Assert.IsEmpty(page.FindAll("#add-packs1"));
+        Assert.AreEqual("Repeated", page.Find(".blend-straight-allocation tbody th").TextContent.Trim());
+        page.Find("#add-packs2").Change("1");
+        page.Find("#add-mode").Change("qty");
+        Assert.AreEqual("3", page.Find("#add-qty2").GetAttribute("value"));
+        Assert.AreEqual("add-qty2", fixture.DownloadModule.Invocations.Last(call => call.Identifier == "focusStraightAllocation").Arguments[1]);
+        page.Find("#add-qty2").Change("4");
+        page.Find("#add-mode").Change("packs");
+        Assert.AreEqual("2", page.Find("#add-packs2").GetAttribute("value"));
+        Assert.AreEqual("add-packs2", fixture.DownloadModule.Invocations.Last(call => call.Identifier == "focusStraightAllocation").Arguments[1]);
+        Click(page, "Add to blend");
+        Assert.HasCount(1, fixture.Blends.AddedItems);
+        Assert.AreEqual((2L, 2m, 6m), (fixture.Blends.AddedItems[0].StockId, fixture.Blends.AddedItems[0].Packs, fixture.Blends.AddedItems[0].BlendQty));
     }
 
     [TestMethod]
@@ -585,6 +695,9 @@ public sealed class CreateBlendStockComponentTests
         public bool FailSummary { get; set; }
         public bool MissingBlend { get; set; }
         public bool ExportReady { get; set; }
+        public bool IncludeRepeatedStock { get; set; }
+        public bool FirstStockMissing { get; set; }
+        public List<BlendItemRecord> AddedItems { get; } = [];
         public int ExportCalls { get; private set; }
         public IReadOnlyList<BlendRecord> GetBlendList(string search, int companyId) => MissingBlend ? [] : [new() { Id = 1, BlendNo = "BLEND-1", Contract = 3, Standard = 4, LineQty = ExportReady ? 10 : 0, IsTeaBoardEnabled = ExportReady }];
         public BlendDetails GetBlendById(long id) => new(Details, Details.Sum(item => item.Qty), 0);
@@ -594,7 +707,7 @@ public sealed class CreateBlendStockComponentTests
             if (Fail) throw new InvalidOperationException("Stock unavailable");
             return [new() { Id = 1, BoxNo = search == "all" ? "BOX-ALL" : "BOX-FILTERED", Packs = 1, Qty = 1, NetWeight = 1 }];
         }
-        public StraightLineStockGroup? GetStraightLineStockByBoxNo(string boxNo) => new(new() { Id = 1, BoxNo = boxNo, Packs = 1, Qty = 1, NetWeight = 1 }, null);
+        public StraightLineStockGroup? GetStraightLineStockByBoxNo(string boxNo) => new(FirstStockMissing ? null : new() { Id = 1, StockItemId = 11, BoxNo = boxNo, Packs = 1, Qty = 1, NetWeight = 1 }, IncludeRepeatedStock ? new() { Id = 2, StockItemId = 12, BoxNo = boxNo, Packs = 2, Qty = 6, NetWeight = 3, ReducedQty = 0.5m } : null);
         public IReadOnlyList<BlendRecord> GetBlendListByContractAndStandard(int contractId, int standardId) => throw new NotSupportedException();
         public BlendHeaderRecord? GetBlendInfoById(long id) => throw new NotSupportedException();
         public BlendTraceSummary GetBlendTraceSummary(long id) { SummaryCalls++; if (FailSummary) throw new InvalidOperationException("Summary unavailable"); return Summary; }
@@ -607,7 +720,7 @@ public sealed class CreateBlendStockComponentTests
         public string CreateBlend(BlendRecord blend) { Created = blend; return blend.BlendNo!; }
         public void UpdateBlend(BlendRecord blend) => throw new NotSupportedException();
         public void DeleteBlend(long blendId) => throw new NotSupportedException();
-        public void AddItem(BlendItemRecord item) => throw new NotSupportedException();
+        public void AddItem(BlendItemRecord item) => AddedItems.Add(item);
         public void RemoveItem(BlendItemRecord item) => throw new NotSupportedException();
         public void EnableTeaBoard(long blendId, string user) => throw new NotSupportedException();
         public void DisableTeaBoard(long blendId, string user) => throw new NotSupportedException();
