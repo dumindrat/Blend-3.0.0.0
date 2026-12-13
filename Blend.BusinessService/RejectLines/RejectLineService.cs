@@ -22,6 +22,35 @@ public sealed class RejectLineService : IRejectLineService
         return _data.GetStraightLines(text, companyId);
     }
 
+    public IReadOnlyList<LineAdjustmentRecord> GetAdjustments(int stockId, int companyId)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stockId);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(companyId);
+        return _data.GetAdjustments(stockId, companyId);
+    }
+
+    public BusinessOperationResult RequestRevert(int stockId, LineAdjustmentRecord adjustment, string reason, string user, int companyId)
+    {
+        var trimmedReason = reason?.Trim() ?? string.Empty;
+        if (trimmedReason.Length == 0 || trimmedReason.Length > 45) return BusinessOperationResult.Failure("A reason of at most 45 characters is required.");
+        return UpdateHistory(stockId, adjustment, user, companyId, (version, actor) => _data.RequestRevert(stockId, adjustment.AdjustmentId, version, trimmedReason, actor, companyId));
+    }
+
+    public BusinessOperationResult SettlePayment(int stockId, LineAdjustmentRecord adjustment, string user, int companyId) =>
+        UpdateHistory(stockId, adjustment, user, companyId, (version, actor) => _data.SettlePayment(stockId, adjustment.AdjustmentId, version, actor, companyId));
+
+    private static BusinessOperationResult UpdateHistory(int stockId, LineAdjustmentRecord adjustment, string user, int companyId, Action<byte[], string> update)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(companyId);
+        var actor = user?.Trim() ?? string.Empty;
+        if (stockId <= 0 || adjustment.AdjustmentId <= 0 || adjustment.StatusId != 0 || adjustment.RowVersion is not { Length: 8 })
+            return BusinessOperationResult.Failure("The adjustment is unavailable or has changed. Reload the details.");
+        if (actor.Length == 0 || actor.Length > 45) return BusinessOperationResult.Failure("A user of at most 45 characters is required.");
+        try { update(adjustment.RowVersion, actor); return BusinessOperationResult.Success(); }
+        catch (InvalidOperationException ex) when (ex.Message.StartsWith("The adjustment was not found", StringComparison.Ordinal)) { return BusinessOperationResult.Failure(ex.Message); }
+    }
+
     // Mirrors the legacy reject screen: packs are capped to the line's packs, qty to packs x net weight and stock qty.
     public RejectLineLimits GetLimits(StraightLineStockRecord line, decimal packs)
     {

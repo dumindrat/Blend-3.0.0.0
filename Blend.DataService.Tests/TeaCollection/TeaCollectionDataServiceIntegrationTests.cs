@@ -22,4 +22,17 @@ public sealed class TeaCollectionDataServiceIntegrationTests
         if (notes.Count > 0) service.GetCollectionNotePrint(notes[0].Id);
         new RejectLineDataService(mapper, () => new SqlConnection(connectionString)).GetStraightLines("all", 1);
     }
+
+    [TestMethod]
+    public void AdjustmentHistoryQueryRunsAgainstSqlServer()
+    {
+        var connectionString = Environment.GetEnvironmentVariable("BLEND_TEST_SQL_CONNECTION_STRING");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            Assert.Inconclusive("Set BLEND_TEST_SQL_CONNECTION_STRING to run this read-only SQL Server test.");
+        var mapper = new DapperStoredProcedureMapper(() => new SqlConnection(connectionString));
+        var service = new RejectLineDataService(mapper, () => new SqlConnection(connectionString));
+        var stock = service.GetStraightLines("all", 1).FirstOrDefault();
+        var stockId = stock is not null && stock.Id > 0 && stock.Id <= int.MaxValue ? (int)stock.Id : int.MaxValue;
+        service.GetAdjustments(stockId, 1);
+    }
 }

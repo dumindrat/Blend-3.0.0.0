@@ -26,6 +26,20 @@ public sealed class LineRejectShortMigrationTests
     }
 
     [TestMethod]
+    public void OptionsPermissionsAreSeparateAndNotAutomaticallyGranted()
+    {
+        var migration = new AddLineAdjustmentOptionPermissions();
+        var sql = migration.UpOperations.OfType<SqlOperation>().Single().Sql;
+        StringAssert.Contains(sql, "N'revert'");
+        StringAssert.Contains(sql, "N'settle-payment'");
+        Assert.IsFalse(sql.Contains("INSERT INTO [RoleOperations]", StringComparison.OrdinalIgnoreCase));
+        var options = new DbContextOptionsBuilder<BlendIdentityDbContext>().UseSqlServer("Server=localhost;Database=Unused;Integrated Security=true;TrustServerCertificate=true").Options;
+        using var database = new BlendIdentityDbContext(options);
+        var script = database.GetService<IMigrator>().GenerateScript("20261213100000_AddLineRejectShortMenuItem", "20261213120000_AddLineAdjustmentOptionPermissions");
+        StringAssert.Contains(script, "N'settle-payment'");
+    }
+
+    [TestMethod]
     public void SqlServerDiscoversMigrationAndGeneratesScript()
     {
         var options = new DbContextOptionsBuilder<BlendIdentityDbContext>()

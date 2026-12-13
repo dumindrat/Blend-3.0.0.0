@@ -3,6 +3,7 @@ using Blend.BlazorApp.Authentication;
 using Blend.BusinessService;
 using Blend.BusinessService.RejectLines;
 using Blend.DataService.BlendCreation;
+using Blend.DataService.RejectLines;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Data.SqlClient;
@@ -15,12 +16,16 @@ public partial class LineRejectShort
 {
     private const string PagePath = "/Operations/LineRejectShort";
     private IReadOnlyList<StraightLineStockRecord> Items = [];
+    private IReadOnlyList<LineAdjustmentRecord> Adjustments = [];
     private Guid? CompanyId;
     private int? MappingId;
     private string? CompanyName, Error, Success, DialogError;
     private string Search = "", DateFormat = CompanyDateFormats.MonthFirst, Reason = "";
-    private bool Loading = true, Busy, CanView, CanReject, CanShort, Confirming, OpenAfterRender;
+    private bool Loading = true, Busy, CanView, CanReject, CanShort, CanRevert, CanSettlePayment, Confirming, OpenAfterRender, HistoryReloadFailed;
     private AdjustKind Kind;
+    private HistoryAction PendingHistoryAction;
+    private LineAdjustmentRecord? SelectedAdjustment;
+    private string RevertReason = "";
     private StraightLineStockRecord? Selected;
     private decimal? PacksInput, QtyInput;
     private ElementReference PageElement, DialogElement;
@@ -95,7 +100,7 @@ public partial class LineRejectShort
         var company = await GetCompanyAsync(user);
         if (company is null || company.Id != CompanyId || company.MappingId != MappingId)
         {
-            CanView = CanReject = CanShort = false;
+            CanView = CanReject = CanShort = CanRevert = CanSettlePayment = false;
             Error = "The working company changed or is unavailable. Reload the page.";
             return null;
         }
@@ -116,12 +121,15 @@ public partial class LineRejectShort
         DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/LineRejectShort.razor.js");
         DialogCallback ??= DotNetObjectReference.Create(this);
         await DialogModule.InvokeVoidAsync("show", DialogElement, DialogCallback, nameof(CancelFromDialogAsync));
-        try { await DialogModule.InvokeVoidAsync("focusStraightAllocation", DialogElement, Kind == AdjustKind.Reject ? "adjust-packs" : "adjust-qty"); }
-        catch (JSException ex) { Logger.LogWarning(ex, "Unable to focus the line adjustment input"); }
+        if (Kind != AdjustKind.Options)
+        {
+            try { await DialogModule.InvokeVoidAsync("focusStraightAllocation", DialogElement, Kind == AdjustKind.Reject ? "adjust-packs" : "adjust-qty"); }
+            catch (JSException ex) { Logger.LogWarning(ex, "Unable to focus the line adjustment input"); }
+        }
     }
 
     [JSInvokable]
-    public Task CancelFromDialogAsync() => InvokeAsync(async () => { await CloseCoreAsync(); StateHasChanged(); });
+    public Task CancelFromDialogAsync() => InvokeAsync(async () => { if (!Busy) { await CloseCoreAsync(); StateHasChanged(); } });
 
     public async ValueTask DisposeAsync()
     {
@@ -147,7 +155,12 @@ public partial class LineRejectShort
         {
             var company = await CheckContextAsync();
             if (company is null) return;
-            if (!(kind == AdjustKind.Reject ? CanReject : CanShort)) { Error = $"Your role does not have the {kind} permission."; return; }
+            if (kind != AdjustKind.Options && !(kind == AdjustKind.Reject ? CanReject : CanShort)) { Error = $"Your role does not have the {kind} permission."; return; }
+            if (kind == AdjustKind.Options)
+            {
+                if (line.Id <= 0 || line.Id > int.MaxValue) { Error = "The stock line is invalid. Reload the page."; return; }
+                Adjustments = await Task.Run(() => RejectLines.GetAdjustments((int)line.Id, company.MappingId));
+            }
             Selected = line;
             Kind = kind;
             Reason = "";
@@ -159,7 +172,7 @@ public partial class LineRejectShort
         catch (SqlException ex)
         {
             Logger.LogError(ex, "Unable to open the {Kind} drawer for {CompanyId}", kind, CompanyId);
-            Error = "The permissions could not be checked. Please try again.";
+            Error = kind == AdjustKind.Options ? "Adjustment details could not be loaded. Please try again." : "The permissions could not be checked. Please try again.";
         }
         finally { Busy = false; }
     }
@@ -175,8 +188,71 @@ public partial class LineRejectShort
         if (DialogModule is not null) await DialogModule.InvokeVoidAsync("close", DialogElement);
         Kind = AdjustKind.None;
         Selected = null;
+        Adjustments = [];
+        HistoryReloadFailed = false;
+        SelectedAdjustment = null;
+        PendingHistoryAction = HistoryAction.None;
         Confirming = false;
         DialogError = null;
+    }
+
+    private void BeginHistoryAction(LineAdjustmentRecord adjustment, HistoryAction action)
+    {
+        if (Busy || adjustment.StatusId != 0 || (action == HistoryAction.Revert ? !CanRevert : !CanSettlePayment)) return;
+        SelectedAdjustment = adjustment;
+        PendingHistoryAction = action;
+        RevertReason = "";
+        Success = DialogError = null;
+    }
+
+    private void CancelHistoryAction()
+    {
+        PendingHistoryAction = HistoryAction.None;
+        SelectedAdjustment = null;
+        DialogError = null;
+    }
+
+    private async Task ConfirmHistoryActionAsync()
+    {
+        if (Busy || Selected is null || SelectedAdjustment is null || PendingHistoryAction == HistoryAction.None) return;
+        if (PendingHistoryAction == HistoryAction.Revert && string.IsNullOrWhiteSpace(RevertReason)) { DialogError = "A reason is required."; return; }
+        Busy = true;
+        DialogError = null;
+        try
+        {
+            var user = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+            var company = await CheckContextAsync();
+            if (company is null) { DialogError = Error; Error = null; return; }
+            var action = PendingHistoryAction;
+            if (action == HistoryAction.Revert ? !CanRevert : !CanSettlePayment) { DialogError = "Your role no longer has permission for this action."; return; }
+            var userName = user.Identity?.Name;
+            if (string.IsNullOrWhiteSpace(userName)) { DialogError = "Your user name is unavailable. Sign in again and retry."; return; }
+            var line = Selected;
+            var adjustment = SelectedAdjustment;
+            var result = await Task.Run(() => action == HistoryAction.Revert
+                ? RejectLines.RequestRevert((int)line.Id, adjustment, RevertReason, userName, company.MappingId)
+                : RejectLines.SettlePayment((int)line.Id, adjustment, userName, company.MappingId));
+            if (!result.Succeeded) { DialogError = result.ErrorMessage; return; }
+            CancelHistoryAction();
+            try
+            {
+                Adjustments = await Task.Run(() => RejectLines.GetAdjustments((int)line.Id, company.MappingId));
+                Success = action == HistoryAction.Revert ? "Cancellation request submitted." : "Payment settled.";
+            }
+            catch (SqlException ex)
+            {
+                Logger.LogError(ex, "Adjustment action succeeded but history reload failed for {CompanyId}", CompanyId);
+                Adjustments = [];
+                HistoryReloadFailed = true;
+                DialogError = "The action succeeded, but adjustment details could not be reloaded. Close and reopen Options.";
+            }
+        }
+        catch (SqlException ex)
+        {
+            Logger.LogError(ex, "Unable to process adjustment option for {CompanyId}", CompanyId);
+            DialogError = "The adjustment action could not be completed. Reload the details and try again.";
+        }
+        finally { Busy = false; }
     }
 
     private void RequestSubmit()
@@ -226,7 +302,8 @@ public partial class LineRejectShort
         finally { Busy = false; }
     }
 
-    private enum AdjustKind { None, Reject, Short }
+    private enum AdjustKind { None, Reject, Short, Options }
+    private enum HistoryAction { None, Revert, SettlePayment }
 
     private string FormatDate(string? value) => CompanyDateFormats.Format(value, DateFormat);
 
@@ -247,8 +324,8 @@ public partial class LineRejectShort
 
     private async Task LoadPermissionsAsync(ClaimsPrincipal user, Guid companyId)
     {
-        CanView = CanReject = CanShort = false;
-        if (user.IsInRole(BlendRoles.Admin)) { CanView = CanReject = CanShort = true; return; }
+        CanView = CanReject = CanShort = CanRevert = CanSettlePayment = false;
+        if (user.IsInRole(BlendRoles.Admin)) { CanView = CanReject = CanShort = CanRevert = CanSettlePayment = true; return; }
         var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (userId is null) return;
         var roleIds = user.FindAll(BlendClaims.RoleId).Select(c => c.Value).Distinct(StringComparer.Ordinal).ToArray();
@@ -264,6 +341,8 @@ public partial class LineRejectShort
             .Select(grant => grant.Operation.Key).ToListAsync();
         CanReject = keys.Contains("reject", StringComparer.OrdinalIgnoreCase);
         CanShort = keys.Contains("short", StringComparer.OrdinalIgnoreCase);
+        CanRevert = keys.Contains("revert", StringComparer.OrdinalIgnoreCase);
+        CanSettlePayment = keys.Contains("settle-payment", StringComparer.OrdinalIgnoreCase);
     }
 
     private sealed record WorkingCompany(Guid Id, string Name, int MappingId, string DateFormat);

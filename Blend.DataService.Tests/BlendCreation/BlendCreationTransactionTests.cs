@@ -11,6 +11,24 @@ namespace Blend.DataService.Tests.BlendCreation;
 public sealed class BlendCreationTransactionTests
 {
     [TestMethod]
+    public void AdjustmentHistoryQueryScopesStockAndCompanyAndMapsRows()
+    {
+        var connection = new FakeConnection();
+        var service = new RejectLineDataService(new UnusedMapper(), () => connection);
+        var row = service.GetAdjustments(20, 2).Single();
+        Assert.AreEqual((7, 2m, 40m, "Reject", "Damaged", "Default", "operator"), (row.AdjustmentId, row.Packs, row.Qty, row.AdjustmentType, row.Reason, row.Status, row.User));
+        Assert.AreEqual(0, row.StatusId);
+        CollectionAssert.AreEqual(new byte[8], row.RowVersion);
+        StringAssert.Contains(connection.Queries.Single(), "h.CompanyId = @CompanyId");
+        StringAssert.Contains(connection.Queries.Single(), "a.StockId = @StockId");
+        StringAssert.Contains(connection.Queries.Single(), "s.StockItemId = a.PurchaseId");
+        Assert.AreEqual(20, connection.QueryArguments.Single()["StockId"]);
+        Assert.AreEqual(2, connection.QueryArguments.Single()["CompanyId"]);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetAdjustments(0, 2));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetAdjustments(20, 0));
+    }
+
+    [TestMethod]
     public void CreateAndDeleteCommitAllRequiredWrites()
     {
         var connection = new FakeConnection();
@@ -121,6 +139,28 @@ public sealed class BlendCreationTransactionTests
         Assert.ThrowsExactly<ArgumentException>(() => new StoresInstructionDataService(() => lossy).Add(10, 2, "Test"));
         Assert.HasCount(0, lossy.Commands);
         Assert.IsTrue(lossy.Transaction!.RolledBack);
+    }
+
+    [TestMethod]
+    public void HistoryActionsLockCompanyStatusAndVersionAndRollbackOnFailure()
+    {
+        var version = new byte[8];
+        var revert = new FakeConnection();
+        new RejectLineDataService(new UnusedMapper(), () => revert).RequestRevert(20, 7, version, "reason", "user", 2);
+        Assert.IsTrue(revert.Transaction!.Committed);
+        CollectionAssert.AreEqual(new[] { "trn_LineAdjustmentCancelRequestInsert", "trn_LineAdjustmentUpdate" }, revert.Commands);
+        foreach (var clause in new[] { "UPDLOCK", "HOLDLOCK", "h.CompanyId = @CompanyId", "a.StockId = @StockId", "a.Status = 0", "a.RowVersion = @RowVersion" }) StringAssert.Contains(revert.Queries.Single(), clause);
+        var settle = new FakeConnection();
+        new RejectLineDataService(new UnusedMapper(), () => settle).SettlePayment(20, 7, version, "user", 2);
+        Assert.IsTrue(settle.Transaction!.Committed);
+        CollectionAssert.AreEqual(new[] { "trn_LineAdjustmentPaymentSettle" }, settle.Commands);
+        var stale = new FakeConnection { StockEligible = false };
+        Assert.ThrowsExactly<InvalidOperationException>(() => new RejectLineDataService(new UnusedMapper(), () => stale).SettlePayment(20, 7, version, "user", 2));
+        Assert.IsTrue(stale.Transaction!.RolledBack);
+        Assert.HasCount(0, stale.Commands);
+        var failure = new FakeConnection { FailCommand = "trn_LineAdjustmentUpdate" };
+        Assert.ThrowsExactly<InvalidOperationException>(() => new RejectLineDataService(new UnusedMapper(), () => failure).RequestRevert(20, 7, version, "reason", "user", 2));
+        Assert.IsTrue(failure.Transaction!.RolledBack);
     }
 
     [TestMethod]
@@ -263,6 +303,8 @@ public sealed class BlendCreationTransactionTests
             else if (CommandText.Contains("FROM dbo.storesinstructions")) { table.Columns.Add("Id", typeof(int)); if (connection.InstructionExists) table.Rows.Add(11); }
             else if (CommandText.Contains("DATALENGTH")) { table.Columns.Add("Valid", typeof(int)); table.Rows.Add(connection.ValidInstruction ? 1 : 0); }
             else if (CommandText == "trn_BlendStoresInsructionGet") { table.Columns.Add("Id", typeof(int)); table.Columns.Add("BlendId", typeof(int)); table.Columns.Add("Instruction", typeof(string)); table.Rows.Add(11, 10, "Keep dry"); }
+            else if (CommandText.Contains("FROM lineadjustment a WITH")) { table.Columns.Add("Id", typeof(int)); if (connection.StockEligible) table.Rows.Add(7); }
+            else if (CommandText.Contains("FROM lineadjustment a")) { table.Columns.Add("AdjustmentId", typeof(int)); table.Columns.Add("Packs", typeof(decimal)); table.Columns.Add("Qty", typeof(decimal)); table.Columns.Add("AdjustmentType", typeof(string)); table.Columns.Add("Reason", typeof(string)); table.Columns.Add("Status", typeof(string)); table.Columns.Add("StatusId", typeof(int)); table.Columns.Add("RowVersion", typeof(byte[])); table.Columns.Add("User", typeof(string)); table.Rows.Add(7, 2m, 40m, "Reject", "Damaged", "Default", 0, new byte[8], "operator"); }
             else if (CommandText.Contains("FROM teastock s")) { table.Columns.Add("Id", typeof(int)); if (connection.StockEligible) table.Rows.Add(20); }
             else if (CommandText.Contains("FROM teastock")) { table.Columns.Add("StockItemId", typeof(long)); table.Rows.Add(30L); }
             else if (CommandText.Contains("FROM blend_detail")) { table.Columns.Add("ItemName", typeof(string)); table.Columns.Add("Packs", typeof(decimal)); table.Columns.Add("Qty", typeof(decimal)); if (connection.DetailExists) table.Rows.Add("stored name", 2m, 8m); }

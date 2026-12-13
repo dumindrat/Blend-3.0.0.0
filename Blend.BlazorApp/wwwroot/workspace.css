@@ -550,6 +550,11 @@ body.account-popup-content { min-width: 0; background: white; }
 
 .line-adjust-drawer .form-control { width: 100%; }
 .line-adjust-drawer .form-control:disabled { background: #f2f3f6; cursor: not-allowed; }
+.line-adjust-history-drawer { width: min(850px, 100%); }
+.line-adjust-history-scroll { border: 1px solid #e9ebf2; border-radius: 9px; }
+.line-adjust-history-table { min-width: 800px; }
+.line-adjust-history-table td { height: 36px; padding-top: 5px; padding-bottom: 5px; }
+.line-history-confirm-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 
 .line-adjust-summary { position: relative; display: flex; flex: 0 0 auto; align-items: flex-start; gap: 8px; margin-bottom: 1rem; }
 .line-adjust-drawer .line-adjust-chips { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; min-width: 0; margin: 0; padding: 0; }

@@ -4,6 +4,7 @@ using Blend.BlazorApp.Components.Pages;
 using Blend.BusinessService;
 using Blend.BusinessService.RejectLines;
 using Blend.DataService.BlendCreation;
+using Blend.DataService.RejectLines;
 using Bunit;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -30,7 +31,7 @@ public sealed class LineRejectShortComponentTests
         StringAssert.Contains(cells[1].TextContent, "INV");
         StringAssert.Contains(cells[2].TextContent, "12");
         Assert.AreEqual("12/01/2026", cells[3].TextContent.Trim());
-        Assert.AreEqual(2, item.QuerySelectorAll(".line-table__actions button").Length);
+        Assert.AreEqual(3, item.QuerySelectorAll(".line-table__actions button").Length);
         var trigger = item.QuerySelector(".line-list-info__trigger")!;
         Assert.AreEqual("line-info-1", trigger.GetAttribute("popovertarget"));
         var callout = item.QuerySelector("#line-info-1")!;
@@ -141,6 +142,113 @@ public sealed class LineRejectShortComponentTests
     }
 
     [TestMethod]
+    public void OptionsShowsCompanyScopedHistoryWithUngrantedActionsDisabled()
+    {
+        using var fixture = new Fixture();
+        fixture.Lines.History = [new() { AdjustmentId = 7, Packs = 2, Qty = 40, AdjustmentType = "Reject", Reason = "Damaged", Status = "Default", User = "operator" }];
+        var page = fixture.Context.RenderComponent<LineRejectShort>();
+        page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll(".line-table tbody tr").Count));
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => Assert.AreEqual((1, 2), fixture.Lines.HistoryCalls.Single()));
+        StringAssert.Contains(page.Find("#line-adjust-title").TextContent, "Adjustment details");
+        StringAssert.Contains(page.Find(".line-adjust-chips").TextContent, "BOX1");
+        var table = page.Find(".line-adjust-history-table");
+        CollectionAssert.AreEqual(new[] { "PACKS", "QTY", "TYPE", "REASON", "STATUS", "USER", "ACTIONS" }, table.QuerySelectorAll("th").Select(th => th.TextContent.Trim()).ToArray());
+        foreach (var value in new[] { "2.00", "40.00", "Reject", "Damaged", "Default", "operator" }) StringAssert.Contains(table.TextContent, value);
+        Assert.AreEqual(0, page.FindAll("dialog form").Count);
+        Assert.IsTrue(page.FindAll(".line-adjust-history-table button").All(b => b.HasAttribute("disabled")));
+        page.Find("dialog .modal-actions button").Click();
+        fixture.DialogModule.VerifyInvoke("close");
+    }
+
+    [TestMethod]
+    [DataRow(3, "Revert", "revert")]
+    [DataRow(4, "Settle Payment", "settle")]
+    public void OptionsRequiresSeparatePermissionAndConfirmation(int permission, string label, string action)
+    {
+        using var fixture = new Fixture();
+        fixture.Grant(permission);
+        fixture.Lines.History = [new() { AdjustmentId = 7, StatusId = 0, RowVersion = new byte[8], Packs = 2, Qty = 40 }];
+        var page = fixture.Context.RenderComponent<LineRejectShort>();
+        page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll(".line-table tbody tr").Count));
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll(".line-adjust-history-table button").Count));
+        var buttons = page.FindAll(".line-adjust-history-table button");
+        Assert.IsFalse(buttons.Single(b => b.TextContent.Trim() == label).HasAttribute("disabled"));
+        Assert.IsTrue(buttons.Single(b => b.TextContent.Trim() != label).HasAttribute("disabled"));
+        buttons.Single(b => b.TextContent.Trim() == label).Click();
+        Assert.AreEqual(0, fixture.Lines.HistoryWrites.Count);
+        if (action == "revert")
+        {
+            page.FindAll(".line-history-confirm-actions button").Single(b => b.TextContent.Trim() == "Confirm").Click();
+            StringAssert.Contains(page.Markup, "A reason is required");
+            page.Find("#revert-reason").Input("Damaged");
+        }
+        page.FindAll(".line-history-confirm-actions button").Single(b => b.TextContent.Trim() == "Confirm").Click();
+        page.WaitForAssertion(() => Assert.AreEqual(1, fixture.Lines.HistoryWrites.Count));
+        var write = fixture.Lines.HistoryWrites.Single();
+        Assert.AreEqual((action, 1, 7, action == "revert" ? "Damaged" : "", 2), write);
+        page.WaitForAssertion(() => Assert.AreEqual(2, fixture.Lines.HistoryCalls.Count));
+    }
+
+    [TestMethod]
+    public void OptionsRechecksPermissionBeforeSettlement()
+    {
+        using var fixture = new Fixture();
+        fixture.Grant(4);
+        fixture.Lines.History = [new() { AdjustmentId = 7, StatusId = 0, RowVersion = new byte[8] }];
+        var page = fixture.Context.RenderComponent<LineRejectShort>();
+        page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll(".line-table tbody tr").Count));
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll(".line-adjust-history-table button").Count));
+        page.FindAll(".line-adjust-history-table button").Single(b => b.TextContent.Trim() == "Settle Payment").Click();
+        fixture.Revoke(4);
+        page.FindAll(".line-history-confirm-actions button").Single(b => b.TextContent.Trim() == "Confirm").Click();
+        page.WaitForAssertion(() => StringAssert.Contains(page.Markup, "no longer has permission"));
+        Assert.AreEqual(0, fixture.Lines.HistoryWrites.Count);
+    }
+
+    [TestMethod]
+    public void OptionsDisablesActionsForProcessedAdjustments()
+    {
+        using var fixture = new Fixture();
+        fixture.Grant(3); fixture.Grant(4);
+        fixture.Lines.History = [new() { AdjustmentId = 7, StatusId = 3, RowVersion = new byte[8], Status = "Payment Settled" }];
+        var page = fixture.Context.RenderComponent<LineRejectShort>();
+        page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll(".line-table tbody tr").Count));
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => Assert.AreEqual(2, page.FindAll(".line-adjust-history-table button").Count));
+        Assert.IsTrue(page.FindAll(".line-adjust-history-table button").All(b => b.HasAttribute("disabled")));
+    }
+
+    [TestMethod]
+    public void OptionsShowsEmptyHistoryAndRejectsChangedCompany()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.RenderComponent<LineRejectShort>();
+        page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll(".line-table tbody tr").Count));
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => StringAssert.Contains(page.Markup, "No adjustments found for this line."));
+        page.Find("dialog .modal-actions button").Click();
+        fixture.ChangeCompany();
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => StringAssert.Contains(page.Markup, "working company changed"));
+        Assert.AreEqual(1, fixture.Lines.HistoryCalls.Count);
+    }
+
+    [TestMethod]
+    public void OptionsRechecksMenuAccess()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.RenderComponent<LineRejectShort>();
+        page.WaitForAssertion(() => Assert.AreEqual(1, page.FindAll(".line-table tbody tr").Count));
+        fixture.RevokeMenu();
+        page.FindAll(".line-table__buttons button").Single(b => b.TextContent.Trim() == "Options").Click();
+        page.WaitForAssertion(() => StringAssert.Contains(page.Markup, "no longer has access"));
+        Assert.AreEqual(0, fixture.Lines.HistoryCalls.Count);
+    }
+
+    [TestMethod]
     public void RoleWithoutMenuAccessSeesNoLines()
     {
         using var fixture = new Fixture(assignMenu: false);
@@ -169,7 +277,9 @@ public sealed class LineRejectShortComponentTests
             if (assignMenu) database.MenuItemRoles.Add(new BlendMenuItemRole { MenuItemId = 1, RoleId = "role-1" });
             database.MenuItemOperations.AddRange(
                 new BlendMenuItemOperation { Id = 1, MenuItemId = 1, Key = "reject", Name = "Reject" },
-                new BlendMenuItemOperation { Id = 2, MenuItemId = 1, Key = "short", Name = "Short" });
+                new BlendMenuItemOperation { Id = 2, MenuItemId = 1, Key = "short", Name = "Short" },
+                new BlendMenuItemOperation { Id = 3, MenuItemId = 1, Key = "revert", Name = "Revert" },
+                new BlendMenuItemOperation { Id = 4, MenuItemId = 1, Key = "settle-payment", Name = "Settle Payment" });
             database.SaveChanges();
             Context.JSInterop.Mode = Bunit.JSRuntimeMode.Loose;
             DialogModule = Context.JSInterop.SetupModule("./Components/Pages/LineRejectShort.razor.js");
@@ -180,12 +290,21 @@ public sealed class LineRejectShortComponentTests
         }
 
         public void Grant(int operationId) { database.RoleOperations.Add(new BlendRoleOperation { RoleId = "role-1", OperationId = operationId }); database.SaveChanges(); }
+        public void Revoke(int operationId) { database.RoleOperations.Remove(database.RoleOperations.Single(item => item.OperationId == operationId)); database.SaveChanges(); }
+        public void ChangeCompany() { database.Companies.Single().CompanyNumber = 3; database.SaveChanges(); }
+        public void RevokeMenu() { database.MenuItemRoles.Remove(database.MenuItemRoles.Single()); database.SaveChanges(); }
         public void Dispose() { Context.Dispose(); database.Dispose(); }
     }
 
     private sealed class FakeLines : IRejectLineService
     {
         public List<(string Search, int CompanyId)> Calls { get; } = [];
+        public List<(int StockId, int CompanyId)> HistoryCalls { get; } = [];
+        public IReadOnlyList<LineAdjustmentRecord> History { get; set; } = [];
+        public List<(string Action, int StockId, int AdjustmentId, string Reason, int CompanyId)> HistoryWrites { get; } = [];
+        public IReadOnlyList<LineAdjustmentRecord> GetAdjustments(int stockId, int companyId) { HistoryCalls.Add((stockId, companyId)); return History; }
+        public BusinessOperationResult RequestRevert(int stockId, LineAdjustmentRecord adjustment, string reason, string user, int companyId) { HistoryWrites.Add(("revert", stockId, adjustment.AdjustmentId, reason, companyId)); return Result; }
+        public BusinessOperationResult SettlePayment(int stockId, LineAdjustmentRecord adjustment, string user, int companyId) { HistoryWrites.Add(("settle", stockId, adjustment.AdjustmentId, "", companyId)); return Result; }
 
         public IReadOnlyList<StraightLineStockRecord> GetRejectableLines(string search, int companyId)
         {

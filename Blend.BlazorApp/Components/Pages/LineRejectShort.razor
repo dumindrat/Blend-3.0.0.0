@@ -60,6 +60,7 @@ else
                         <td class="line-table__actions"><div class="line-table__buttons" role="group" aria-label="Actions for box @line.BoxNo">
                             <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanReject)" title="@(CanReject ? null : "Your role does not have the Reject permission.")" @onclick="() => OpenAsync(line, AdjustKind.Reject)">Reject</button>
                             <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanShort)" title="@(CanShort ? null : "Your role does not have the Short permission.")" @onclick="() => OpenAsync(line, AdjustKind.Short)">Short</button>
+                            <button class="button button-quiet button-small" type="button" disabled="@Busy" @onclick="() => OpenAsync(line, AdjustKind.Options)">Options</button>
                         </div></td>
                     </tr>
                 }
@@ -67,11 +68,11 @@ else
             </table></div>
         }
     </section>
-    <dialog @ref="DialogElement" class="modal-card blend-editor-drawer blend-form-drawer line-adjust-drawer" aria-labelledby="line-adjust-title">
+    <dialog @ref="DialogElement" class="modal-card blend-editor-drawer blend-form-drawer line-adjust-drawer @(Kind == AdjustKind.Options ? "line-adjust-history-drawer" : null)" aria-labelledby="line-adjust-title">
         @if (Kind != AdjustKind.None && Selected is not null)
         {
             var isReject = Kind == AdjustKind.Reject;
-            <div class="modal-heading"><h2 id="line-adjust-title">@(isReject ? "Reject line" : "Short line")</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseAsync" disabled="@Busy">&times;</button></div>
+            <div class="modal-heading"><h2 id="line-adjust-title">@(Kind == AdjustKind.Options ? "Adjustment details" : isReject ? "Reject line" : "Short line")</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseAsync" disabled="@Busy">&times;</button></div>
             <div class="line-adjust-summary">
                 <dl class="blend-detail-chips line-adjust-chips" aria-label="Line details">
                     <div><dt>Box no</dt><dd>@Selected.BoxNo</dd></div>
@@ -94,6 +95,42 @@ else
                     </div>
                 </details>
             </div>
+            @if (Kind == AdjustKind.Options)
+            {
+                @if (Success is not null) { <div class="alert alert-success" role="status">@Success</div> }
+                @if (DialogError is not null) { <div class="alert alert-error" role="alert">@DialogError</div> }
+                @if (PendingHistoryAction != HistoryAction.None && SelectedAdjustment is not null)
+                {
+                    <div class="alert alert-info" role="status">
+                        @if (PendingHistoryAction == HistoryAction.Revert)
+                        {
+                            <p>Request reversal of @SelectedAdjustment.Packs.ToString("N2") packs (@SelectedAdjustment.Qty.ToString("N2") kg)?</p>
+                            <label for="revert-reason">Reason</label>
+                            <input id="revert-reason" class="form-control" maxlength="45" @bind="RevertReason" @bind:event="oninput" disabled="@Busy" />
+                        }
+                        else { <p>Settle payment for this adjustment?</p> }
+                        <div class="line-history-confirm-actions"><button class="button button-quiet button-small" type="button" @onclick="CancelHistoryAction" disabled="@Busy">Back</button><button class="button button-primary button-small" type="button" @onclick="ConfirmHistoryActionAsync" disabled="@Busy">@(Busy ? "Saving..." : "Confirm")</button></div>
+                    </div>
+                }
+                @if (!HistoryReloadFailed && Adjustments.Count == 0) { <div class="empty-state compact-empty">No adjustments found for this line.</div> }
+                else if (Adjustments.Count > 0)
+                {
+                    <div class="operation-list-scroll line-adjust-history-scroll" role="region" aria-label="Adjustment history" tabindex="0">
+                        <table class="data-table fit-grid line-adjust-history-table" aria-label="Adjustments for box @Selected.BoxNo">
+                            <thead><tr><th scope="col">PACKS</th><th scope="col">QTY</th><th scope="col">TYPE</th><th scope="col">REASON</th><th scope="col">STATUS</th><th scope="col">USER</th><th scope="col">ACTIONS</th></tr></thead>
+                            <tbody>
+                            @foreach (var adjustment in Adjustments)
+                            {
+                                <tr @key="adjustment.AdjustmentId"><td>@adjustment.Packs.ToString("N2")</td><td>@adjustment.Qty.ToString("N2")</td><td>@adjustment.AdjustmentType</td><td>@adjustment.Reason</td><td>@adjustment.Status</td><td>@adjustment.User</td><td><div class="line-table__buttons"><button class="button button-danger-quiet button-small" type="button" @onclick="() => BeginHistoryAction(adjustment, HistoryAction.Revert)" disabled="@(Busy || PendingHistoryAction != HistoryAction.None || adjustment.StatusId != 0 || !CanRevert)">Revert</button><button class="button button-quiet button-small" type="button" @onclick="() => BeginHistoryAction(adjustment, HistoryAction.SettlePayment)" disabled="@(Busy || PendingHistoryAction != HistoryAction.None || adjustment.StatusId != 0 || !CanSettlePayment)">Settle Payment</button></div></td></tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                <div class="modal-actions"><button class="button button-quiet" type="button" @onclick="CloseAsync" disabled="@Busy">Close</button></div>
+            }
+            else
+            {
             @if (DialogError is not null) { <div class="alert alert-error" role="alert">@DialogError</div> }
             <form class="blend-form" @onsubmit="RequestSubmit">
                 <div class="broker-form-grid">
@@ -126,6 +163,7 @@ else
                     }
                 </div>
             </form>
+            }
         }
     </dialog>
 }

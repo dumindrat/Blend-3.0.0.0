@@ -22,6 +22,33 @@ public sealed class RejectLineServiceTests
     }
 
     [TestMethod]
+    public void HistoryValidatesAndPassesStockAndCompany()
+    {
+        var data = new FakeData();
+        var service = new RejectLineService(data);
+        service.GetAdjustments(5, 2);
+        Assert.AreEqual((5, 2), data.HistoryRequest);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetAdjustments(0, 2));
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => service.GetAdjustments(5, 0));
+    }
+
+    [TestMethod]
+    public void HistoryActionsValidateStateAndReason()
+    {
+        var data = new FakeData();
+        var service = new RejectLineService(data);
+        var item = new LineAdjustmentRecord { AdjustmentId = 7, StatusId = 0, RowVersion = new byte[8] };
+        Assert.IsFalse(service.RequestRevert(5, item, " ", "user", 2).Succeeded);
+        Assert.IsTrue(service.RequestRevert(5, item, " reason ", "user", 2).Succeeded);
+        Assert.AreEqual((5, 2), data.HistoryRequest);
+        Assert.IsTrue(service.SettlePayment(5, item, "user", 2).Succeeded);
+        item.StatusId = 3;
+        Assert.IsFalse(service.SettlePayment(5, item, "user", 2).Succeeded);
+        item.StatusId = 0; item.RowVersion = null;
+        Assert.IsFalse(service.RequestRevert(5, item, "reason", "user", 2).Succeeded);
+    }
+
+    [TestMethod]
     public void LimitsCapQtyToPacksAndStock()
     {
         var service = new RejectLineService(new FakeData());
@@ -105,8 +132,12 @@ public sealed class RejectLineServiceTests
         public int CompanyId;
         public RejectLineRecord? Rejected;
         public Exception? Error;
+        public (int StockId, int CompanyId) HistoryRequest;
 
         public IReadOnlyList<StraightLineStockRecord> GetStraightLines(string search, int companyId) { Search = search; return []; }
+        public IReadOnlyList<LineAdjustmentRecord> GetAdjustments(int stockId, int companyId) { HistoryRequest = (stockId, companyId); return []; }
+        public void RequestRevert(int stockId, int adjustmentId, byte[] rowVersion, string reason, string user, int companyId) { HistoryRequest = (stockId, companyId); }
+        public void SettlePayment(int stockId, int adjustmentId, byte[] rowVersion, string user, int companyId) { HistoryRequest = (stockId, companyId); }
 
         public void RejectLine(RejectLineRecord line, int companyId)
         {
