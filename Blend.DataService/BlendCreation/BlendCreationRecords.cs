@@ -86,6 +86,7 @@ public sealed class StraightLineStockRecord
     public decimal ADQty { get; set; }
     public bool IsRepeated { get; set; }
     public byte[]? RowVersion { get; set; }
+    public string? ModifiedDate { get; set; }
 }
 
 public sealed class BlendStockRecord

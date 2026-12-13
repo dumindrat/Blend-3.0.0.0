@@ -22,7 +22,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Create Blend</PageTitle>
-<div class="operation-list-page">
+<div @ref="PageElement" class="operation-list-page">
 <div class="page-heading"><div><span class="eyebrow">TEA OPERATIONS</span><h1>Create Blend</h1>@if (CompanyName is not null) { <p class="muted">Blends for @CompanyName</p> }</div>
     <button class="button button-primary" type="button" @onclick="BeginCreate" disabled="@(Loading || Busy || !CanCreate || !CanView)">Create blend</button></div>
 @if (Loading) { <section class="panel loading-state"><span class="spinner"></span>Loading blends...</section> }
@@ -38,28 +38,36 @@ else
         @if (BlendItems.Count == 0) { <div class="empty-state compact-empty">No blends found.</div> }
         else
         {
-            <div class="operation-list-scroll" role="region" aria-label="Blend list" tabindex="0"><ul class="blend-list" aria-label="Blends">
+            <div class="operation-list-scroll" role="region" aria-label="Blend list" tabindex="0"><table class="data-table fit-grid blend-table" aria-label="Blends">
+                <thead><tr><th scope="col" class="blend-table__no">BLEND NO</th><th scope="col" class="blend-table__contract">CONTRACT</th><th scope="col" class="blend-table__standard">STANDARD</th><th scope="col" class="blend-table__status">STATUS</th><th scope="col" class="blend-table__info"><span class="visually-hidden">Details</span></th><th scope="col" class="blend-table__actions">ACTIONS</th></tr></thead>
+                <tbody>
                 @foreach (var blend in BlendItems)
                 {
-                    <li @key="blend.Id" class="blend-list__item">
-                        <div class="blend-list__header">
-                            <h3 class="blend-list__number"><span>Blend</span> @blend.BlendNo</h3>
-                        </div>
-                        <ul class="blend-list__details" aria-label="Blend details">
-                            <li><span>Contract:</span> @blend.ContractName</li>
-                            <li><span>Standard:</span> @blend.StandardName</li>
-                            <li><span>Export qty:</span> @FormatAmount(blend.ExportQty)</li>
-                            <li><span>Line qty:</span> @FormatAmount(blend.LineQty)</li>
-                            <li><span>Completion:</span> @FormatDate(blend.DateOfCompletion)</li>
-                            <li><span>Status:</span> @blend.CloseStatus @(blend.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</li>
-                        </ul>
-                        <div class="blend-list__footer">
-                            <div class="blend-list__actions" role="group" aria-label="Actions for blend @blend.BlendNo">
+                    <tr @key="blend.Id">
+                        <td class="blend-table__no">@blend.BlendNo</td>
+                        <td class="blend-table__contract">@blend.ContractName</td>
+                        <td class="blend-table__standard">@blend.StandardName</td>
+                        <td class="blend-table__status"><span>@blend.CloseStatus</span> <span class="blend-table__mode">@(blend.IsTeaBoardEnabled ? "Production" : "Trial")</span></td>
+                        <td class="blend-table__info">
+                            <button class="line-adjust-info__trigger line-list-info__trigger" type="button" popovertarget="blend-info-@blend.Id" aria-label="More details for blend @blend.BlendNo" title="More blend details"><span aria-hidden="true">i</span></button>
+                            <div id="blend-info-@blend.Id" class="line-adjust-info__card line-list-info__card" popover="auto" aria-label="Details for blend @blend.BlendNo">
+                                <h3>Blend details</h3>
+                                <dl>
+                                    <div><dt>Export qty</dt><dd>@FormatAmount(blend.ExportQty)</dd></div>
+                                    <div><dt>Line qty</dt><dd>@FormatAmount(blend.LineQty)</dd></div>
+                                    <div><dt>Completion date</dt><dd>@FormatDate(blend.DateOfCompletion)</dd></div>
+                                    <div><dt>Last modified</dt><dd>@FormatDate(blend.ModifiedDate)</dd></div>
+                                    <div><dt>Modified by</dt><dd>@blend.ModifiedUser</dd></div>
+                                </dl>
+                            </div>
+                        </td>
+                        <td class="blend-table__actions">
+                            <div class="blend-table__buttons" role="group" aria-label="Actions for blend @blend.BlendNo">
                                 <button class="button button-quiet button-small" type="button" @onclick="() => BeginEdit(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Edit</button>
                                 <button class="button button-quiet button-small" type="button" @onclick="() => OpenLinesAsync(blend)" disabled="@Busy">Lines</button>
                                 <button class="button button-danger-quiet button-small" type="button" @onclick="() => BeginDelete(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed || blend.LineQty > 0)">Delete</button>
                                 <div class="blend-more">
-                                    <button class="button button-quiet button-small blend-more__toggle" type="button" aria-haspopup="dialog" aria-expanded="@(MenuBlendId == blend.Id ? "true" : "false")" @onclick="() => ToggleMore(blend)" disabled="@Busy">More</button>
+                                    <button class="button button-quiet button-small blend-more__toggle" type="button" aria-label="More actions for blend @blend.BlendNo" title="More actions" aria-haspopup="dialog" aria-expanded="@(MenuBlendId == blend.Id ? "true" : "false")" @onclick="() => ToggleMore(blend)" disabled="@Busy"><span aria-hidden="true">&#8942;</span></button>
                                     @if (MenuBlendId == blend.Id)
                                     {
                                         <div @ref="MorePopupElement" class="blend-more__popup" popover="auto" role="dialog" aria-label="More actions for blend @blend.BlendNo">
@@ -74,11 +82,11 @@ else
                                     }
                                 </div>
                             </div>
-                            <div class="blend-list__modified">Last modified: @FormatDate(blend.ModifiedDate) @blend.ModifiedUser</div>
-                        </div>
-                    </li>
+                        </td>
+                    </tr>
                 }
-            </ul></div>
+                </tbody>
+            </table></div>
         }
     </section>
     <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null) @(Dialog is DialogKind.Blend or DialogKind.Lines or DialogKind.Stock or DialogKind.AddStraight ? "blend-editor-drawer" : null) @(Dialog == DialogKind.Lines ? "blend-lines-drawer" : null) @(Dialog == DialogKind.AddStraight ? "blend-straight-drawer" : null) @(Dialog == DialogKind.Blend ? "blend-form-drawer" : null) @(Dialog == DialogKind.Summary ? "blend-editor-drawer blend-summary-drawer" : null) @(Dialog == DialogKind.DownloadOptions ? "blend-editor-drawer blend-download-drawer" : null) @(Dialog == DialogKind.Stores ? "blend-editor-drawer blend-stores-drawer" : null)" aria-labelledby="blend-dialog-title">

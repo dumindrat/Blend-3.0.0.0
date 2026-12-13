@@ -1,0 +1,9 @@
+# Blend.DataService
+
+## Reject lines and tea collection
+
+`IRejectLineDataService` searches straight-line stock for the supplied company and rejects stock using the legacy adjustment and stock-removal procedures in one transaction. Rejection checks the company, purchase/stock relationship, available packs and quantity, and eight-byte stock row version under locks before the procedures run. This guard is necessary because the configured legacy adjustment procedure does not compare the supplied row version correctly. The application database account needs read access to `teastock`, `purchase_detail` and `purchase_header` in addition to procedure execution permissions. The search uses the legacy 10-character box search and returns at most 200 lines. Callers must still authorize the user and company.
+
+`ITeaCollectionDataService` supports collection note search, latest note, line search by box/lot/invoice, note creation, marking or unmarking receipt, store location updates and report data. The actual configured procedure parameter names differ from the legacy XML mapping. The collection procedures have **no company parameter or ownership checks**: searches and latest-note results are global and writes use a purchase ID without company validation. Do not expose these methods to tenant users without implementing company-scoped reads and atomic ownership checks. Update methods report an error if no affected row is reported; if a database suppresses row counts, verify the line before retrying because the update may already have succeeded. `GetLatestCollectionNote` returns null when no note exists. The read-only integration test can be enabled using `BLEND_TEST_SQL_CONNECTION_STRING`; writes should only be tested against a disposable database.
+
+These are data-layer contracts only; no collection or reject UI or business authorization is provided.

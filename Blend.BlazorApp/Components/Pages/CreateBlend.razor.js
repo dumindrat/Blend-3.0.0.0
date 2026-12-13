@@ -6,6 +6,42 @@ function shouldAnimate(dialog) {
     return dialog.classList.contains("blend-editor-drawer") && !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+const listHandlers = new WeakMap();
+
+export function initializeList(page) {
+    if (listHandlers.has(page)) return;
+    const onToggle = event => {
+        const card = event.target;
+        if (!(card instanceof HTMLElement) || !card.classList.contains("line-list-info__card") || event.newState !== "open") return;
+        const trigger = page.querySelector(`[popovertarget="${CSS.escape(card.id)}"]`);
+        if (!trigger) return;
+        const anchor = trigger.getBoundingClientRect();
+        const bounds = card.getBoundingClientRect();
+        const above = anchor.bottom + 10 + bounds.height > window.innerHeight && anchor.top >= bounds.height + 10;
+        card.classList.toggle("above", above);
+        card.style.left = `${Math.max(8, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 8))}px`;
+        card.style.top = `${above ? anchor.top - bounds.height - 10 : Math.min(anchor.bottom + 10, window.innerHeight - bounds.height - 8)}px`;
+    };
+    const dismiss = event => {
+        for (const card of page.querySelectorAll(".line-list-info__card:popover-open")) {
+            if (!(event.target instanceof Node) || !card.contains(event.target)) card.hidePopover();
+        }
+    };
+    page.addEventListener("toggle", onToggle, true);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    listHandlers.set(page, { onToggle, dismiss });
+}
+
+export function disposeList(page) {
+    const handlers = listHandlers.get(page);
+    if (!handlers) return;
+    page.removeEventListener("toggle", handlers.onToggle, true);
+    window.removeEventListener("scroll", handlers.dismiss, true);
+    window.removeEventListener("resize", handlers.dismiss);
+    listHandlers.delete(page);
+}
+
 export function showMorePopup(popup, callback, generation) {
     const trigger = popup.parentElement.querySelector(".blend-more__toggle");
     const listeners = new AbortController();

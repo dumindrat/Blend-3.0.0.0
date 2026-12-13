@@ -1,0 +1,132 @@
+﻿@page "/Operations/LineRejectShort"
+@rendermode InteractiveServer
+@implements IAsyncDisposable
+@attribute [Authorize(Policy = "PasswordChangeComplete")]
+@using Blend.BlazorApp.Authentication
+@using Blend.BusinessService.RejectLines
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject BlendIdentityDbContext Database
+@inject IRejectLineService RejectLines
+@inject ILogger<LineRejectShort> Logger
+@inject IJSRuntime JS
+
+<PageTitle>Line Reject &amp; Short</PageTitle>
+<div @ref="PageElement" class="operation-list-page line-reject-short-page">
+<div class="page-heading compact-heading"><h1>Line Reject &amp; Short</h1>@if (CompanyName is not null) { <span class="muted">@CompanyName</span> }</div>
+@if (Loading) { <section class="panel loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Loading straight lines...</section> }
+else if (CompanyId is null && Error is null) { <section class="panel empty-state">Select an active working company. <a href="/Account/WorkingCompany">Choose working company</a></section> }
+else if (!CanView && Error is null) { <section class="panel empty-state">Your role does not have access to Line Reject &amp; Short.</section> }
+else if (!CanView) { <section class="panel empty-state" role="alert">@Error</section> }
+else
+{
+    @if (Error is not null) { <div class="alert alert-error" role="alert">@Error</div> }
+    @if (Success is not null) { <div class="alert alert-success" role="status">@Success</div> }
+    <section class="panel notes-panel operation-list-panel">
+        <div class="panel-header"><h2>Straight lines <span class="count-pill">@Items.Count</span></h2>
+            <div class="broker-toolbar"><input id="line-search" class="form-control broker-search" aria-label="Search box number" placeholder="Search by box no" maxlength="10" @bind="Search" @bind:event="oninput" @onkeydown="SearchKeyAsync" /><button class="button button-quiet button-small" type="button" @onclick="SearchAsync" disabled="@Busy">Search</button><button class="button button-quiet button-small" type="button" @onclick="ClearAsync" disabled="@(Busy || Search.Length == 0)">Clear</button></div>
+        </div>
+        @if (Items.Count == 0) { <div class="empty-state compact-empty">No straight lines found.</div> }
+        else
+        {
+            <div class="operation-list-scroll" role="region" aria-label="Straight line list" tabindex="0"><table class="data-table fit-grid line-table" aria-label="Straight lines">
+                <thead><tr><th scope="col" class="line-table__box">BOX NO</th><th scope="col" class="line-table__invoice">INVOICE</th><th scope="col" class="line-table__lot">LOT NO</th><th scope="col" class="line-table__date">SALE DATE</th><th scope="col" class="line-table__info"><span class="visually-hidden">Details</span></th><th scope="col" class="line-table__actions">ACTIONS</th></tr></thead>
+                <tbody>
+                @foreach (var line in Items)
+                {
+                    <tr @key="line.Id">
+                        <td class="line-table__box">@line.BoxNo</td>
+                        <td>@line.Invoice</td>
+                        <td>@line.LotNo</td>
+                        <td class="line-table__date">@FormatDate(line.SaleDate)</td>
+                        <td class="line-table__info">
+                            <button class="line-adjust-info__trigger line-list-info__trigger" type="button" popovertarget="line-info-@line.Id" aria-label="More details for box @line.BoxNo" title="More line details"><span aria-hidden="true">i</span></button>
+                            <div id="line-info-@line.Id" class="line-adjust-info__card line-list-info__card" popover="auto" aria-label="Details for box @line.BoxNo">
+                                <h3>Line details</h3>
+                                <dl>
+                                    <div><dt>Broker</dt><dd>@line.BrokerCode</dd></div>
+                                    <div><dt>Sale date</dt><dd>@FormatDate(line.SaleDate)</dd></div>
+                                    <div><dt>SC</dt><dd>@line.SaleCode</dd></div>
+                                    <div><dt>ST</dt><dd>@line.SaleType</dd></div>
+                                    <div><dt>Grade</dt><dd>@line.Grade</dd></div>
+                                    <div><dt>Standard</dt><dd>@line.Standard</dd></div>
+                                    <div><dt>Garden mark</dt><dd>@line.GardenMark</dd></div>
+                                    <div><dt>Packs</dt><dd>@line.Packs.ToString("N2")</dd></div>
+                                    <div><dt>Qty</dt><dd>@line.Qty?.ToString("N2")</dd></div>
+                                    <div><dt>Weight</dt><dd>@line.NetWeight.ToString("N2")</dd></div>
+                                    <div><dt>Last modified</dt><dd>@FormatDate(line.ModifiedDate)</dd></div>
+                                </dl>
+                            </div>
+                        </td>
+                        <td class="line-table__actions"><div class="line-table__buttons" role="group" aria-label="Actions for box @line.BoxNo">
+                            <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanReject)" title="@(CanReject ? null : "Your role does not have the Reject permission.")" @onclick="() => OpenAsync(line, AdjustKind.Reject)">Reject</button>
+                            <button class="button button-quiet button-small" type="button" disabled="@(Busy || !CanShort)" title="@(CanShort ? null : "Your role does not have the Short permission.")" @onclick="() => OpenAsync(line, AdjustKind.Short)">Short</button>
+                        </div></td>
+                    </tr>
+                }
+                </tbody>
+            </table></div>
+        }
+    </section>
+    <dialog @ref="DialogElement" class="modal-card blend-editor-drawer blend-form-drawer line-adjust-drawer" aria-labelledby="line-adjust-title">
+        @if (Kind != AdjustKind.None && Selected is not null)
+        {
+            var isReject = Kind == AdjustKind.Reject;
+            <div class="modal-heading"><h2 id="line-adjust-title">@(isReject ? "Reject line" : "Short line")</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseAsync" disabled="@Busy">&times;</button></div>
+            <div class="line-adjust-summary">
+                <dl class="blend-detail-chips line-adjust-chips" aria-label="Line details">
+                    <div><dt>Box no</dt><dd>@Selected.BoxNo</dd></div>
+                </dl>
+                <details class="line-adjust-info">
+                    <summary class="line-adjust-info__trigger" aria-label="More line details" title="More line details"><span aria-hidden="true">i</span></summary>
+                    <div class="line-adjust-info__card">
+                        <h3>Line details</h3>
+                        <dl>
+                            <div><dt>Lot no</dt><dd>@Selected.LotNo</dd></div>
+                            <div><dt>Invoice</dt><dd>@Selected.Invoice</dd></div>
+                            @if (!string.IsNullOrWhiteSpace(Selected.BrokerCode)) { <div><dt>Broker</dt><dd>@Selected.BrokerCode</dd></div> }
+                            @if (!string.IsNullOrWhiteSpace(Selected.Grade)) { <div><dt>Grade</dt><dd>@Selected.Grade</dd></div> }
+                            @if (!string.IsNullOrWhiteSpace(Selected.GardenMark)) { <div><dt>Garden mark</dt><dd>@Selected.GardenMark</dd></div> }
+                            <div><dt>Net</dt><dd>@Selected.NetWeight.ToString("N2")</dd></div>
+                            <div><dt>Packs</dt><dd>@Selected.Packs.ToString("N2")</dd></div>
+                            <div><dt>Qty</dt><dd>@Selected.Qty?.ToString("N2")</dd></div>
+                            <div><dt>Reduced qty</dt><dd>@Selected.ReducedQty?.ToString("N2")</dd></div>
+                        </dl>
+                    </div>
+                </details>
+            </div>
+            @if (DialogError is not null) { <div class="alert alert-error" role="alert">@DialogError</div> }
+            <form class="blend-form" @onsubmit="RequestSubmit">
+                <div class="broker-form-grid">
+                    <div class="blend-field-full">
+                        <label for="adjust-packs">Packs (max @Selected.Packs.ToString("N2"))</label>
+                        @if (isReject) { <input id="adjust-packs" class="form-control" type="number" step="0.01" min="0" max="@Selected.Packs" @bind="PacksInput" @bind:event="oninput" disabled="@(Busy || Confirming)" /> }
+                        else { <input id="adjust-packs" class="form-control" type="text" value="@ShortPacks.ToString("N2")" disabled /> }
+                    </div>
+                    <div class="blend-field-full">
+                        <label for="adjust-qty">Qty (max @Selected.Qty?.ToString("N2"))</label>
+                        @if (isReject) { <input id="adjust-qty" class="form-control" type="text" value="@RejectQty.ToString("N2")" disabled /> }
+                        else { <input id="adjust-qty" class="form-control" type="number" step="0.01" min="0" max="@Selected.Qty" @bind="QtyInput" @bind:event="oninput" disabled="@(Busy || Confirming)" /> }
+                    </div>
+                    <div class="blend-field-full">
+                        <label for="adjust-reason">Reason</label>
+                        <input id="adjust-reason" class="form-control" maxlength="45" @bind="Reason" @bind:event="oninput" disabled="@(Busy || Confirming)" />
+                    </div>
+                </div>
+                @if (Confirming) { <div class="alert alert-info" role="status">@(isReject ? "Reject" : "Short") @AdjustPacks.ToString("N2") packs (@AdjustQty.ToString("N2") kg) from box @Selected.BoxNo? This cannot be undone here.</div> }
+                <div class="modal-actions">
+                    @if (Confirming)
+                    {
+                        <button class="button button-quiet" type="button" @onclick="() => Confirming = false" disabled="@Busy">Back</button>
+                        <button class="button button-primary" type="button" @onclick="SubmitAsync" disabled="@Busy">@(Busy ? "Saving..." : $"Confirm {(isReject ? "reject" : "short")}")</button>
+                    }
+                    else
+                    {
+                        <button class="button button-quiet" type="button" @onclick="CloseAsync" disabled="@Busy">Cancel</button>
+                        <button class="button button-primary" type="submit" disabled="@Busy">Submit</button>
+                    }
+                </div>
+            </form>
+        }
+    </dialog>
+}
+</div>

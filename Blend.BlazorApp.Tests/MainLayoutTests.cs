@@ -103,6 +103,46 @@ public sealed class MainLayoutTests
     }
 
     [TestMethod]
+    public void LineRejectShortAppearsOnlyForAssignedRoleWithItsOwnIcon()
+    {
+        using var assigned = new MenuFixture();
+        assigned.Authorize("role-1");
+        var layout = assigned.Context.RenderComponent<MainLayout>();
+        var link = layout.Find("a[href='/Operations/LineRejectShort']");
+        Assert.AreEqual("Line Reject & Short", link.TextContent.Trim());
+        Assert.AreNotEqual(layout.Find("a[href='/Operations/Blend'] svg path").GetAttribute("d"), link.QuerySelector("svg path")!.GetAttribute("d"));
+
+        using var unassigned = new MenuFixture();
+        unassigned.Authorize("role-2");
+        Assert.AreEqual(0, unassigned.Context.RenderComponent<MainLayout>().FindAll("a[href='/Operations/LineRejectShort']").Count);
+    }
+
+    [TestMethod]
+    public void LineRejectShortUsesScrollableListShell()
+    {
+        using var fixture = new MenuFixture();
+        fixture.Authorize("role-1");
+        fixture.Context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().NavigateTo("/Operations/LineRejectShort");
+        var layout = fixture.Context.RenderComponent<MainLayout>();
+
+        Assert.IsNotNull(layout.Find(".main-shell.list-page-shell > main.content-area.list-page-content"));
+    }
+
+    [TestMethod]
+    public void OperationsMenuShowsPurchaseThenBuyerContractsThenBlend()
+    {
+        using var fixture = new MenuFixture();
+        fixture.Authorize("role-1");
+        var layout = fixture.Context.RenderComponent<MainLayout>();
+        var paths = layout.FindAll(".module-nav-group a")
+            .Select(link => link.GetAttribute("href"))
+            .Where(path => path is "/Operations/Purchase" or "/BuyerContracts" or "/Operations/Blend")
+            .ToArray();
+
+        CollectionAssert.AreEqual(new[] { "/Operations/Purchase", "/BuyerContracts", "/Operations/Blend" }, paths);
+    }
+
+    [TestMethod]
     public void MultipleRolesShowUnionOfAssignedMenuItems()
     {
         using var fixture = new MenuFixture();
@@ -255,8 +295,16 @@ public sealed class MainLayoutTests
                 new BlendMenuItem { Id = 4, CompanyId = company.Id, ModuleId = 1, Name = "Tea Standards", Path = "/TeaStandards", GroupName = "Directory" },
                 new BlendMenuItem { Id = 5, CompanyId = company.Id, ModuleId = 3, Name = "Document Numbers", Path = "/DocumentNumbers" },
                 new BlendMenuItem { Id = 6, CompanyId = company.Id, ModuleId = 1, Name = "Orders", Path = "/Orders", GroupName = "Master data" },
-                new BlendMenuItem { Id = 7, CompanyId = company.Id, ModuleId = 1, Name = "Purchase Reports", Path = "/Reports/Purchase", GroupName = "Report" });
+                new BlendMenuItem { Id = 7, CompanyId = company.Id, ModuleId = 1, Name = "Purchase Reports", Path = "/Reports/Purchase", GroupName = "Report" },
+                new BlendMenuItem { Id = 8, CompanyId = company.Id, ModuleId = 1, Name = "Create Purchase", Path = "/Operations/Purchase", SortOrder = 1 },
+                new BlendMenuItem { Id = 9, CompanyId = company.Id, ModuleId = 1, Name = "Buyer Contracts", Path = "/BuyerContracts", SortOrder = 44 },
+                new BlendMenuItem { Id = 10, CompanyId = company.Id, ModuleId = 1, Name = "Create Blend", Path = "/Operations/Blend", SortOrder = 51 },
+                new BlendMenuItem { Id = 11, CompanyId = company.Id, ModuleId = 1, Name = "Line Reject & Short", Path = "/Operations/LineRejectShort", SortOrder = 52 });
             database.MenuItemRoles.AddRange(
+                new BlendMenuItemRole { MenuItemId = 8, RoleId = "role-1" },
+                new BlendMenuItemRole { MenuItemId = 9, RoleId = "role-1" },
+                new BlendMenuItemRole { MenuItemId = 10, RoleId = "role-1" },
+                new BlendMenuItemRole { MenuItemId = 11, RoleId = "role-1" },
                 new BlendMenuItemRole { MenuItemId = 1, RoleId = "role-1" },
                 new BlendMenuItemRole { MenuItemId = 2, RoleId = "role-2" },
                 new BlendMenuItemRole { MenuItemId = 3, RoleId = "other-role" },

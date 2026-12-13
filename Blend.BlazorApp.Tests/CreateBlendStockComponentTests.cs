@@ -22,16 +22,41 @@ namespace Blend.BlazorApp.Tests;
 public sealed class CreateBlendStockComponentTests
 {
     [TestMethod]
-    public void LastModifiedIsInTheFooterAfterTheActions()
+    public void ListIsACompactTableWithDetailsInAPopup()
     {
         using var fixture = new Fixture();
         var page = fixture.Context.RenderComponent<CreateBlend>();
-        var row = page.Find(".blend-list__item");
-        Assert.IsNull(row.QuerySelector(".blend-list__header .blend-list__modified"));
-        var footer = row.QuerySelector(".blend-list__footer")!;
-        Assert.IsTrue(footer.Children[0].ClassList.Contains("blend-list__actions"));
-        Assert.IsTrue(footer.Children[1].ClassList.Contains("blend-list__modified"));
-        StringAssert.Contains(footer.Children[1].TextContent, "Last modified:");
+        var headers = page.FindAll(".operation-list-scroll table.blend-table thead th[scope=col]").Select(h => h.TextContent.Trim()).ToArray();
+        CollectionAssert.AreEqual(new[] { "BLEND NO", "CONTRACT", "STANDARD", "STATUS", "Details", "ACTIONS" }, headers);
+        var row = page.Find(".blend-table tbody tr");
+        var cells = row.QuerySelectorAll(":scope > td");
+        Assert.AreEqual(6, cells.Length);
+        Assert.IsFalse(string.IsNullOrWhiteSpace(cells[0].TextContent));
+        Assert.IsNotNull(cells[5].QuerySelector(".blend-table__buttons"));
+        var buttons = cells[5].QuerySelectorAll("button").Select(b => b.TextContent.Trim()).ToArray();
+        foreach (var expected in new[] { "Edit", "Lines", "Delete", "\u22ee" }) CollectionAssert.Contains(buttons, expected);
+        var more = row.QuerySelector(".blend-more__toggle")!;
+        Assert.AreEqual("More actions for blend BLEND-1", more.GetAttribute("aria-label"));
+        Assert.AreEqual("true", more.QuerySelector("span")!.GetAttribute("aria-hidden"));
+        var trigger = row.QuerySelector(".line-list-info__trigger")!;
+        var card = row.QuerySelector("#" + trigger.GetAttribute("popovertarget"))!;
+        Assert.AreEqual("auto", card.GetAttribute("popover"));
+        var labels = card.QuerySelectorAll("dt").Select(d => d.TextContent.Trim()).ToArray();
+        CollectionAssert.AreEqual(new[] { "Export qty", "Line qty", "Completion date", "Last modified", "Modified by" }, labels);
+        Assert.IsFalse(cells.Take(5).Any(c => c.QuerySelector(".line-adjust-info__card") is null && c.TextContent.Contains("Last modified")));
+    }
+
+    [TestMethod]
+    [DataRow(false, "Trial")]
+    [DataRow(true, "Production")]
+    public void ListShowsBlendModeInBadgeBesideStatus(bool production, string expectedMode)
+    {
+        using var fixture = new Fixture();
+        fixture.Blends.ExportReady = production;
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        var status = page.Find(".blend-table tbody td.blend-table__status");
+        Assert.AreEqual("Open", status.QuerySelector("span:not(.blend-table__mode)")!.TextContent.Trim());
+        Assert.AreEqual(expectedMode, status.QuerySelector(".blend-table__mode")!.TextContent.Trim());
     }
 
     [TestMethod]
@@ -598,7 +623,8 @@ public sealed class CreateBlendStockComponentTests
     }
 
     private static void Click(IRenderedComponent<CreateBlend> page, string text) =>
-        page.FindAll(text == "Search" ? "dialog button" : "button").Single(button => button.TextContent.Trim() == text)
+        page.FindAll(text == "Search" ? "dialog button" : "button")
+            .Single(button => text == "More" ? button.ClassList.Contains("blend-more__toggle") : button.TextContent.Trim() == text)
             .ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).GetAwaiter().GetResult();
 
     private sealed class Fixture : IDisposable
@@ -699,7 +725,7 @@ public sealed class CreateBlendStockComponentTests
         public bool FirstStockMissing { get; set; }
         public List<BlendItemRecord> AddedItems { get; } = [];
         public int ExportCalls { get; private set; }
-        public IReadOnlyList<BlendRecord> GetBlendList(string search, int companyId) => MissingBlend ? [] : [new() { Id = 1, BlendNo = "BLEND-1", Contract = 3, Standard = 4, LineQty = ExportReady ? 10 : 0, IsTeaBoardEnabled = ExportReady }];
+        public IReadOnlyList<BlendRecord> GetBlendList(string search, int companyId) => MissingBlend ? [] : [new() { Id = 1, BlendNo = "BLEND-1", Contract = 3, Standard = 4, LineQty = ExportReady ? 10 : 0, IsTeaBoardEnabled = ExportReady, CloseStatus = "Open" }];
         public BlendDetails GetBlendById(long id) => new(Details, Details.Sum(item => item.Qty), 0);
         public IReadOnlyList<StraightLineStockRecord> GetStraightLineStock(string search, int companyId, string? searchBy)
         {

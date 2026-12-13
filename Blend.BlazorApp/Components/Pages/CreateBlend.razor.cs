@@ -45,7 +45,8 @@ public partial class CreateBlend
     private long MorePopupGeneration;
     private decimal? Packs1, Qty1, Packs2, Qty2, BalanceQty;
     private DialogKind Dialog;
-    private ElementReference DialogElement, MorePopupElement;
+    private ElementReference DialogElement, MorePopupElement, PageElement;
+        private bool InfoPopoversReady;
     private InputText? BlendNoInput;
     private IJSObjectReference? DialogModule, ReportModule;
     private DotNetObjectReference<CreateBlend>? DialogCallback;
@@ -106,6 +107,16 @@ public partial class CreateBlend
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!InfoPopoversReady && !Loading && BlendItems.Count > 0)
+        {
+            InfoPopoversReady = true;
+            try
+            {
+                DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
+                await DialogModule.InvokeVoidAsync("initializeList", PageElement);
+            }
+            catch (JSException ex) { Logger.LogError(ex, "Unable to initialize blend detail popups"); }
+        }
         if (OpenMoreAfterRender && MenuBlendId is not null)
         {
             OpenMoreAfterRender = false;
@@ -149,7 +160,7 @@ public partial class CreateBlend
     public async ValueTask DisposeAsync()
     {
         DialogCallback?.Dispose();
-        if (DialogModule is not null) { try { await DialogModule.InvokeVoidAsync("disposeStoresPrint"); await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        if (DialogModule is not null) { try { await DialogModule.InvokeVoidAsync("disposeList", PageElement); await DialogModule.InvokeVoidAsync("disposeStoresPrint"); await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
         if (ReportModule is not null) { try { await ReportModule.InvokeVoidAsync("disposePdfViewer"); await ReportModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
     }
 
