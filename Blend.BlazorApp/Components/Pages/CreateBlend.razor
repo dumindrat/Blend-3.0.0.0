@@ -44,7 +44,6 @@ else
                     <li @key="blend.Id" class="blend-list__item">
                         <div class="blend-list__header">
                             <h3 class="blend-list__number"><span>Blend</span> @blend.BlendNo</h3>
-                            <div class="blend-list__modified">Last modified: @FormatDate(blend.ModifiedDate) @blend.ModifiedUser</div>
                         </div>
                         <ul class="blend-list__details" aria-label="Blend details">
                             <li><span>Contract:</span> @blend.ContractName</li>
@@ -54,25 +53,28 @@ else
                             <li><span>Completion:</span> @FormatDate(blend.DateOfCompletion)</li>
                             <li><span>Status:</span> @blend.CloseStatus @(blend.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</li>
                         </ul>
-                        <div class="blend-list__actions" role="group" aria-label="Actions for blend @blend.BlendNo">
-                            <button class="button button-quiet button-small" type="button" @onclick="() => BeginEdit(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Edit</button>
-                            <button class="button button-quiet button-small" type="button" @onclick="() => OpenLinesAsync(blend)" disabled="@Busy">Lines</button>
-                            <button class="button button-danger-quiet button-small" type="button" @onclick="() => BeginDelete(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed || blend.LineQty > 0)">Delete</button>
-                            <div class="blend-more">
-                                <button class="button button-quiet button-small blend-more__toggle" type="button" aria-haspopup="dialog" aria-expanded="@(MenuBlendId == blend.Id ? "true" : "false")" @onclick="() => ToggleMore(blend)" disabled="@Busy">More</button>
-                                @if (MenuBlendId == blend.Id)
-                                {
-                                    <div @ref="MorePopupElement" class="blend-more__popup" popover="auto" role="dialog" aria-label="More actions for blend @blend.BlendNo">
-                                        <div class="blend-more__heading"><strong>Blend actions</strong><button class="blend-more__close" type="button" aria-label="Close blend actions" @onclick="CloseMore">&times;</button></div>
-                                        @if (blend.IsTeaBoardEnabled) { <button class="blend-more__item" type="button" @onclick="() => MoreTeaBoard(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed)">Trial enable</button> }
-                                        else { <button class="blend-more__item" type="button" @onclick="() => MoreTeaBoard(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Production enable</button> }
-                                        <hr class="blend-more__separator" />
-                                        <button class="blend-more__item" type="button" @onclick="() => OpenDownloadOptionsAsync(blend)" disabled="@(Busy || !CanPrint || blend.LineQty <= 0 || !blend.IsTeaBoardEnabled)" title="@DownloadPermissionReason(blend)">Download</button>
-                                        <button class="blend-more__item" type="button" @onclick="() => OpenSummaryAsync(blend)" disabled="@(Busy || !CanViewSummary)" title="@(CanViewSummary ? null : "Requires the Create Blend Print permission.")">View Summary</button>
-                                        <button class="blend-more__item" type="button" @onclick="() => OpenStoresAsync(blend)" disabled="@(Busy || !CanViewSummary)" title="@(CanViewSummary ? null : "Requires the Create Blend Print permission.")">Stores Instruction</button>
-                                    </div>
-                                }
+                        <div class="blend-list__footer">
+                            <div class="blend-list__actions" role="group" aria-label="Actions for blend @blend.BlendNo">
+                                <button class="button button-quiet button-small" type="button" @onclick="() => BeginEdit(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Edit</button>
+                                <button class="button button-quiet button-small" type="button" @onclick="() => OpenLinesAsync(blend)" disabled="@Busy">Lines</button>
+                                <button class="button button-danger-quiet button-small" type="button" @onclick="() => BeginDelete(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed || blend.LineQty > 0)">Delete</button>
+                                <div class="blend-more">
+                                    <button class="button button-quiet button-small blend-more__toggle" type="button" aria-haspopup="dialog" aria-expanded="@(MenuBlendId == blend.Id ? "true" : "false")" @onclick="() => ToggleMore(blend)" disabled="@Busy">More</button>
+                                    @if (MenuBlendId == blend.Id)
+                                    {
+                                        <div @ref="MorePopupElement" class="blend-more__popup" popover="auto" role="dialog" aria-label="More actions for blend @blend.BlendNo">
+                                            <div class="blend-more__heading"><strong>Blend actions</strong><button class="blend-more__close" type="button" aria-label="Close blend actions" @onclick="CloseMore">&times;</button></div>
+                                            @if (blend.IsTeaBoardEnabled) { <button class="blend-more__item" type="button" @onclick="() => MoreTeaBoard(blend)" disabled="@(Busy || !CanDelete || blend.IsClosed)">Trial enable</button> }
+                                            else { <button class="blend-more__item" type="button" @onclick="() => MoreTeaBoard(blend)" disabled="@(Busy || !CanEdit || blend.IsClosed)">Production enable</button> }
+                                            <hr class="blend-more__separator" />
+                                            <button class="blend-more__item" type="button" @onclick="() => OpenDownloadOptionsAsync(blend)" disabled="@(Busy || !CanPrint || blend.LineQty <= 0 || !blend.IsTeaBoardEnabled)" title="@DownloadPermissionReason(blend)">Download</button>
+                                            <button class="blend-more__item" type="button" @onclick="() => OpenSummaryAsync(blend)" disabled="@(Busy || !CanViewSummary)" title="@(CanViewSummary ? null : "Requires the Create Blend Print permission.")">View Summary</button>
+                                            <button class="blend-more__item" type="button" @onclick="() => OpenStoresAsync(blend)" disabled="@(Busy || !CanViewSummary)" title="@(CanViewSummary ? null : "Requires the Create Blend Print permission.")">Stores Instruction</button>
+                                        </div>
+                                    }
+                                </div>
                             </div>
+                            <div class="blend-list__modified">Last modified: @FormatDate(blend.ModifiedDate) @blend.ModifiedUser</div>
                         </div>
                     </li>
                 }
@@ -82,7 +84,24 @@ else
     <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Stock ? "blend-stock-dialog" : null) @(Dialog is DialogKind.Blend or DialogKind.Lines or DialogKind.Stock ? "blend-editor-drawer" : null) @(Dialog == DialogKind.Lines ? "blend-lines-drawer" : null) @(Dialog == DialogKind.Blend ? "blend-form-drawer" : null) @(Dialog == DialogKind.Summary ? "blend-editor-drawer blend-summary-drawer" : null) @(Dialog == DialogKind.DownloadOptions ? "blend-editor-drawer blend-download-drawer" : null) @(Dialog == DialogKind.Stores ? "blend-editor-drawer blend-stores-drawer" : null)" aria-labelledby="blend-dialog-title">
         @if (Dialog != DialogKind.None)
         {
-            <div class="modal-heading"><h2 id="blend-dialog-title">@DialogTitle</h2><button class="icon-button" type="button" aria-label="Close" @onclick="CloseDialogAsync" disabled="@(Busy || Closing)">&times;</button></div>
+            <div class="modal-heading">
+                @if (Dialog == DialogKind.Lines && Selected is not null)
+                {
+                    <div class="blend-lines-heading"><h2 id="blend-dialog-title">@DialogTitle</h2>
+                        <dl class="blend-lines-summary" aria-label="Blend details">
+                            <div><dt>Blend no</dt><dd>@Selected.BlendNo</dd></div>
+                            <div><dt>Export qty</dt><dd>@FormatAmount(Selected.ExportQty)</dd></div>
+                            <div><dt>Total line qty</dt><dd>@FormatAmount(Details?.Quantity)</dd></div>
+                            <div><dt>Blend rate</dt><dd>@FormatAmount(Details?.AverageRate)</dd></div>
+                            <div><dt>Status</dt><dd><span class="blend-lines-status">@Selected.CloseStatus @(Selected.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</span></dd></div>
+                        </dl></div>
+                }
+                else
+                {
+                    <h2 id="blend-dialog-title">@DialogTitle</h2>
+                }
+                <button class="icon-button" type="button" aria-label="Close" @onclick="CloseDialogAsync" disabled="@(Busy || Closing)">&times;</button>
+            </div>
             @if (Error is not null) { <div class="alert alert-error" role="alert">@Error</div> }
             @if (Success is not null) { <div class="alert alert-success" role="status">@Success</div> }
             @if (Dialog == DialogKind.Blend)
@@ -199,13 +218,6 @@ else
             }
             else if (Dialog == DialogKind.Lines && Selected is not null)
             {
-                <dl class="modal-summary blend-lines-summary" aria-label="Blend details">
-                    <div><dt>Blend no</dt><dd>@Selected.BlendNo</dd></div>
-                    <div><dt>Export qty</dt><dd>@FormatAmount(Selected.ExportQty)</dd></div>
-                    <div><dt>Total line qty</dt><dd>@FormatAmount(Details?.Quantity)</dd></div>
-                    <div><dt>Blend rate</dt><dd>@FormatAmount(Details?.AverageRate)</dd></div>
-                    <div><dt>Status</dt><dd><span class="blend-lines-status">@Selected.CloseStatus @(Selected.IsTeaBoardEnabled ? "(Production)" : "(Trial)")</span></dd></div>
-                </dl>
                 <div class="heading-actions"><button class="button button-primary button-small" type="button" @onclick="OpenStockAsync" disabled="@(Busy || Closing || !CanEdit || Selected.IsClosed || Selected.IsTeaBoardEnabled)">Add lines</button></div>
                 @if (Details is null || Details.Items.Count == 0) { <p class="muted">No lines added.</p> }
                 else { <div class="table-scroll operation-list-scroll blend-lines-scroll" role="region" aria-label="Blend lines" tabindex="0"><table class="data-table fit-grid"><thead><tr><th>Box no</th><th>Sale date</th><th>Lot</th><th>Invoice</th><th>Grade</th><th>Standard</th><th>Sale</th><th>Garden mark</th><th class="num">Packs</th><th class="num">Net</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Value</th><th></th></tr></thead><tbody>

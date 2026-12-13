@@ -14,7 +14,7 @@
         </a>
         <div class="nav-caption">WORKSPACE</div>
         <nav class="side-nav" aria-label="Main navigation">
-            <a class="nav-link @(string.IsNullOrEmpty(CurrentPath) ? "active" : null)" href="/"><span class="nav-icon">◫</span>Overview</a>
+            <a class="nav-link @(string.IsNullOrEmpty(CurrentPath) ? "active" : null)" href="/"><SidebarIcon Path="/" />Overview</a>
             <AuthorizeView>
                 <Authorized>
                     @foreach (var group in MenuGroups)
@@ -23,11 +23,11 @@
                             @if (group.IsCollapsible)
                             {
                                 <details class="sidebar-menu-group" open="@group.Items.Any(item => IsMenuItemActive(item.Path))">
-                                    <summary class="sidebar-menu-summary"><span class="nav-icon" aria-hidden="true">☷</span><span>@group.Name</span><span class="sidebar-menu-chevron" aria-hidden="true">›</span></summary>
+                                    <summary class="sidebar-menu-summary"><SidebarIcon Path="/_navigation/master-data" /><span>@group.Name</span><span class="sidebar-menu-chevron" aria-hidden="true">›</span></summary>
                                     <div class="sidebar-menu-children">
                                         @foreach (var item in group.Items)
                                         {
-                                            <a class="nav-link @(IsMenuItemActive(item.Path) ? "active" : null)" data-module-id="@group.ModuleId" href="@item.Path"><span class="nav-icon">•</span>@item.Name</a>
+                                            <a class="nav-link @(IsMenuItemActive(item.Path) ? "active" : null)" data-module-id="@group.ModuleId" href="@item.Path"><SidebarIcon Path="@item.Path" />@item.Name</a>
                                         }
                                     </div>
                                 </details>
@@ -37,7 +37,7 @@
                                 <div class="nav-caption menu-group-caption">@group.Name</div>
                                 @foreach (var item in group.Items)
                                 {
-                                    <a class="nav-link @(IsMenuItemActive(item.Path) ? "active" : null)" data-module-id="@group.ModuleId" href="@item.Path"><span class="nav-icon">•</span>@item.Name</a>
+                                    <a class="nav-link @(IsMenuItemActive(item.Path) ? "active" : null)" data-module-id="@group.ModuleId" href="@item.Path"><SidebarIcon Path="@item.Path" />@item.Name</a>
                                 }
                             }
                         </div>
@@ -47,19 +47,19 @@
             <AuthorizeView Policy="@BlendPermissions.ManageAdministrationPolicy">
                 <Authorized>
                     <details class="sidebar-menu-group administration-menu-group" open="@IsAdminPage">
-                        <summary class="sidebar-menu-summary"><span class="nav-icon" aria-hidden="true">⚙</span><span>Administration</span><span class="sidebar-menu-chevron" aria-hidden="true">›</span></summary>
+                        <summary class="sidebar-menu-summary"><SidebarIcon Path="/_navigation/administration" /><span>Administration</span><span class="sidebar-menu-chevron" aria-hidden="true">›</span></summary>
                         <div class="sidebar-menu-children">
                             <AuthorizeView Policy="ManageUsers" Context="userAuthorization">
-                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/Users") ? "active" : null)" href="/Admin/Users"><span class="nav-icon">▤</span>User administration</a></Authorized>
+                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/Users") ? "active" : null)" href="/Admin/Users"><SidebarIcon Path="/Admin/Users" />User administration</a></Authorized>
                             </AuthorizeView>
                             <AuthorizeView Policy="ManageRoles" Context="roleAuthorization">
-                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/Roles") ? "active" : null)" href="/Admin/Roles"><span class="nav-icon">⚙</span>Role management</a></Authorized>
+                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/Roles") ? "active" : null)" href="/Admin/Roles"><SidebarIcon Path="/Admin/Roles" />Role management</a></Authorized>
                             </AuthorizeView>
                             <AuthorizeView Policy="ManageMenuItems" Context="menuAuthorization">
-                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/MenuItems") ? "active" : null)" href="/Admin/MenuItems"><span class="nav-icon">☷</span>Menu items</a></Authorized>
+                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/MenuItems") ? "active" : null)" href="/Admin/MenuItems"><SidebarIcon Path="/Admin/MenuItems" />Menu items</a></Authorized>
                             </AuthorizeView>
                             <AuthorizeView Roles="Admin" Context="companyAuthorization">
-                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/Companies") ? "active" : null)" href="/Admin/Companies"><span class="nav-icon">▦</span>Companies</a></Authorized>
+                                <Authorized><a class="nav-link @(IsMenuItemActive("/Admin/Companies") ? "active" : null)" href="/Admin/Companies"><SidebarIcon Path="/Admin/Companies" />Companies</a></Authorized>
                             </AuthorizeView>
                         </div>
                     </details>

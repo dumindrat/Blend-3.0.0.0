@@ -57,6 +57,26 @@ public sealed class MainLayoutTests
     }
 
     [TestMethod]
+    public void SidebarLinksAndGroupsHaveDecorativeIconsIncludingCustomItems()
+    {
+        using var fixture = new MenuFixture();
+        fixture.Authorize(admin: true);
+        fixture.SetPolicies(BlendPermissions.ManageAdministrationPolicy, BlendPermissions.ManageUsersPolicy, BlendPermissions.ManageRolesPolicy, BlendPermissions.ManageMenuItemsPolicy);
+        var layout = fixture.Context.RenderComponent<MainLayout>();
+        foreach (var link in layout.FindAll(".side-nav a.nav-link"))
+        {
+            var icon = link.QuerySelector(".nav-icon[aria-hidden='true'] svg path");
+            Assert.IsNotNull(icon, $"Missing icon for {link.TextContent}");
+            Assert.IsFalse(string.IsNullOrWhiteSpace(icon.GetAttribute("d")));
+        }
+        foreach (var summary in layout.FindAll(".sidebar-menu-summary"))
+            Assert.IsNotNull(summary.QuerySelector(".nav-icon[aria-hidden='true'] svg"));
+        var brokers = layout.Find("a[href='/Brokers'] svg path").GetAttribute("d");
+        Assert.AreNotEqual(brokers, layout.Find("a[href='/Buyers'] svg path").GetAttribute("d"));
+        Assert.AreNotEqual(brokers, layout.Find("a[href='/Orders'] svg path").GetAttribute("d"));
+    }
+
+    [TestMethod]
     public void UserWithoutAssignedMenuSeesNoBusinessMenuItems()
     {
         using var fixture = new MenuFixture();

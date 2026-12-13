@@ -22,6 +22,19 @@ namespace Blend.BlazorApp.Tests;
 public sealed class CreateBlendStockComponentTests
 {
     [TestMethod]
+    public void LastModifiedIsInTheFooterAfterTheActions()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.RenderComponent<CreateBlend>();
+        var row = page.Find(".blend-list__item");
+        Assert.IsNull(row.QuerySelector(".blend-list__header .blend-list__modified"));
+        var footer = row.QuerySelector(".blend-list__footer")!;
+        Assert.IsTrue(footer.Children[0].ClassList.Contains("blend-list__actions"));
+        Assert.IsTrue(footer.Children[1].ClassList.Contains("blend-list__modified"));
+        StringAssert.Contains(footer.Children[1].TextContent, "Last modified:");
+    }
+
+    [TestMethod]
     public void BlendEditorUsesDrawerAndRetainsCreateAndCancelBehavior()
     {
         using var fixture = new Fixture();
