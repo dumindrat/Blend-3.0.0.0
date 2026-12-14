@@ -21,6 +21,7 @@ public sealed class BuyerContractsComponentTests
         var page = fixture.Context.RenderComponent<BuyerContracts>();
         Assert.AreEqual(2, fixture.Contracts.Company);
         Assert.IsTrue(page.Markup.Contains("Contract A", StringComparison.Ordinal));
+        Assert.AreEqual(1, page.FindAll("[aria-label='Buyer contracts list'] table.buyer-contract-table tbody tr").Count);
         Assert.IsTrue(page.FindAll("button").Single(b => b.TextContent.Trim() == "Add contract").HasAttribute("disabled"));
         Assert.IsTrue(page.FindAll("button").Single(b => b.TextContent.Trim() == "Edit").HasAttribute("disabled"));
         page.FindAll("button").Single(b => b.TextContent.Trim() == "Standards").Click();

@@ -39,6 +39,27 @@ public sealed class CreatePurchaseComponentTests
     }
 
     [TestMethod]
+    public void SaleListShowsCompactColumnsAndModifiedDetailsInPopup()
+    {
+        using var fixture = new Fixture();
+        var page = fixture.Context.RenderComponent<CreatePurchase>();
+        var table = page.Find(".operation-list-scroll table.purchase-sale-table");
+        CollectionAssert.AreEqual(new[] { "Sale date", "Status", "Details", "Actions" }, table.QuerySelectorAll("thead th[scope=col]").Select(h => h.TextContent.Trim()).ToArray());
+        var cells = table.QuerySelectorAll("tbody tr > td");
+        Assert.AreEqual("11/18/2026", cells[0].TextContent.Trim());
+        Assert.AreEqual("Open", cells[1].TextContent.Trim());
+        var trigger = cells[2].QuerySelector("button.line-list-info__trigger")!;
+        Assert.AreEqual("sale-info-17", trigger.GetAttribute("popovertarget"));
+        Assert.AreEqual("More details for sale 11/18/2026", trigger.GetAttribute("aria-label"));
+        var card = cells[2].QuerySelector("#sale-info-17")!;
+        Assert.AreEqual("auto", card.GetAttribute("popover"));
+        StringAssert.Contains(card.TextContent, "11/19/2026");
+        StringAssert.Contains(card.TextContent, "operator");
+        CollectionAssert.AreEqual(new[] { "Edit", "Lines", "Close sale" }, cells[3].QuerySelectorAll("button").Select(b => b.TextContent.Trim()).ToArray());
+        fixture.ListModule.VerifyInvoke("initializeList");
+    }
+
+    [TestMethod]
     public void MissingMenuPreventsSaleRead()
     {
         using var fixture = new Fixture(admin: false);
@@ -407,6 +428,7 @@ public sealed class CreatePurchaseComponentTests
         public FakePurchases Purchases { get; } = new();
         public FakeDocuments Documents { get; } = new();
         public FakeLog Log { get; } = new();
+        public BunitJSModuleInterop ListModule { get; }
         public Fixture(bool admin = true, bool grant = false)
         {
             var company = TestData.Company(2);
@@ -424,6 +446,8 @@ public sealed class CreatePurchaseComponentTests
             database.SaveChanges();
             Context.JSInterop.Mode = JSRuntimeMode.Loose;
             Context.JSInterop.SetupModule("./Components/Pages/Buyers.razor.js").Mode = JSRuntimeMode.Loose;
+            ListModule = Context.JSInterop.SetupModule("./Components/Pages/CreateBlend.razor.js");
+            ListModule.Mode = JSRuntimeMode.Loose;
             Context.Services.AddSingleton(database);
             Context.Services.AddSingleton<IPurchaseService>(Purchases);
             Context.Services.AddSingleton<IDocumentService>(Documents);
@@ -493,7 +517,7 @@ public sealed class CreatePurchaseComponentTests
         public List<StraightLine> Added { get; } = [];
         public IReadOnlyList<StraightLine>? DisplayLines { get; set; }
         public ManualResetEventSlim? LineReadGate { get; set; }
-        public IReadOnlyList<PurchaseSale> GetAllSales(string searchString, int companyId) { LastCompany = companyId; return [new() { SaleId = 17, CompanyId = companyId, SaleDate = "2026-11-18", IsClosed = IsClosed, SaleStatus = IsClosed ? "Closed" : "Open" }]; }
+        public IReadOnlyList<PurchaseSale> GetAllSales(string searchString, int companyId) { LastCompany = companyId; return [new() { SaleId = 17, CompanyId = companyId, SaleDate = "2026-11-18", ModifiedDate = "2026-11-19", ModifiedUser = "operator", IsClosed = IsClosed, SaleStatus = IsClosed ? "Closed" : "Open" }]; }
         public IReadOnlyList<StraightLine> GetAddedStraightLines(int saleId) { if (LineReadGate is not null && !LineReadGate.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("Timed out waiting for the test to release the line read."); return DisplayLines ?? [new() { Id = 21, SaleId = saleId, BoxNo = "BOX", BrokerId = 7 }]; }
         public StraightLine? GetStraightLineByReservedNo(long id) => new() { Id = id, SaleId = 17, StockId = 31, RepeatingId = 22, RepeatingStockId = 32, RowVersion1 = [1], RowVersion2 = [2], BrokerId = 7, SaleType = "MS", SaleCode = "001", LotNo = "LOT", Invoice = "INV", GardenMark = "MARK", Grade = "BOP", Net1 = 5, Pack1 = 10, Net2 = 4, Pack2 = 2, ReducedQty = 1, Rate = 2, TeaCertificates = "Organic" };
         public IReadOnlyList<TeaCertificate> GetTeaCertificates() => [new() { CertifiedName = "Organic" }];

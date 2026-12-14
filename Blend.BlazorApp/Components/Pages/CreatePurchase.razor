@@ -27,7 +27,7 @@
 @inject IJSRuntime JS
 
 <PageTitle>Create Purchase</PageTitle>
-<div class="operation-list-page">
+<div @ref="PageElement" class="operation-list-page">
 <div class="page-heading"><div><span class="eyebrow">TEA OPERATIONS</span><h1>Create Purchase</h1>@if (CompanyName is not null) { <p class="muted">Auction sales for @CompanyName</p> }</div>
     <button class="button button-primary" type="button" @onclick="BeginCreate" disabled="@(Loading || Busy || !CanCreate || !CanView)">Create sale</button></div>
 @if (Loading) { <section class="panel loading-state"><span class="spinner"></span>Loading sales...</section> }
@@ -41,12 +41,17 @@ else
     <section class="panel notes-panel operation-list-panel"><div class="panel-header"><h2>Auction sales <span class="count-pill">@Sales.Count</span></h2>
         <div class="broker-toolbar"><input class="form-control broker-search" aria-label="Search sale date" maxlength="45" @bind="Search" @bind:event="oninput" /><button class="button button-quiet button-small" type="button" @onclick="SearchAsync" disabled="@Busy">Search</button></div></div>
         @if (Sales.Count == 0) { <div class="empty-state compact-empty">No sales found.</div> }
-        else { <div class="table-scroll operation-list-scroll" role="region" aria-label="Auction sales list" tabindex="0"><table class="data-table"><thead><tr><th>Sale date</th><th>Status</th><th>Last modified</th><th class="purchase-sale-actions">Actions</th></tr></thead><tbody>
-            @foreach (var sale in Sales) { <tr @key="sale.SaleId"><td>@FormatSaleDate(sale.SaleDate)</td><td>@sale.SaleStatus</td><td>@FormatSaleDate(sale.ModifiedDate) @sale.ModifiedUser</td><td class="row-actions purchase-sale-actions">
+        else { <div class="table-scroll operation-list-scroll" role="region" aria-label="Auction sales list" tabindex="0"><table class="data-table fit-grid purchase-sale-table" aria-label="Auction sales"><thead><tr><th scope="col" class="purchase-sale-table__date">Sale date</th><th scope="col" class="purchase-sale-table__status">Status</th><th scope="col" class="purchase-sale-table__info"><span class="visually-hidden">Details</span></th><th scope="col" class="purchase-sale-actions">Actions</th></tr></thead><tbody>
+            @foreach (var sale in Sales) { <tr @key="sale.SaleId"><td class="purchase-sale-table__date">@FormatSaleDate(sale.SaleDate)</td><td>@sale.SaleStatus</td><td class="purchase-sale-table__info">
+                <button class="line-adjust-info__trigger line-list-info__trigger" type="button" popovertarget="sale-info-@sale.SaleId" aria-label="More details for sale @FormatSaleDate(sale.SaleDate)" title="More sale details"><span aria-hidden="true">i</span></button>
+                <div id="sale-info-@sale.SaleId" class="line-adjust-info__card line-list-info__card" popover="auto" aria-label="Details for sale @FormatSaleDate(sale.SaleDate)">
+                    <h3>Sale details</h3><dl><div><dt>Last modified</dt><dd>@FormatSaleDate(sale.ModifiedDate)</dd></div><div><dt>Modified by</dt><dd>@sale.ModifiedUser</dd></div></dl>
+                </div>
+            </td><td class="row-actions purchase-sale-actions"><div class="purchase-sale-table__buttons" role="group" aria-label="Actions for sale @FormatSaleDate(sale.SaleDate)">
                 <button class="button button-quiet button-small" type="button" @onclick="() => BeginEdit(sale)" disabled="@(Busy || !CanEdit || sale.IsClosed)">Edit</button>
                 <button class="button button-quiet button-small purchase-lines-button" type="button" @onclick="() => OpenLinesAsync(sale)" disabled="@Busy" aria-busy="@(LoadingLinesSaleId == sale.SaleId ? "true" : "false")">@if (LoadingLinesSaleId == sale.SaleId) { <span class="spinner button-spinner" aria-hidden="true"></span><span role="status">Loading lines...</span> } else { <span>Lines</span> }</button>
                 <button class="button button-quiet button-small" type="button" @onclick="() => BeginStatus(sale)" disabled="@(Busy || !CanEdit)">@(sale.IsClosed ? "Open sale" : "Close sale")</button>
-            </td></tr> }
+            </div></td></tr> }
         </tbody></table></div> }
     </section>
     <dialog @ref="DialogElement" class="modal-card modal-wide broker-editor @(Dialog == DialogKind.Lines ? "purchase-lines-dialog" : Dialog == DialogKind.Sale ? "purchase-sale-dialog" : null)" aria-labelledby="purchase-dialog-title">

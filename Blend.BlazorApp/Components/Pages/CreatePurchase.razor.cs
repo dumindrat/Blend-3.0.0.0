@@ -34,8 +34,8 @@ public partial class CreatePurchase
     private string Search = "", AppliedSearch = "all", UploadType = "", UploadCode = "", DateFormat = CompanyDateFormats.MonthFirst;
     private bool Loading = true, Busy, LoadingAddLine, CanView, CanCreate, CanEdit, CanDelete, OpenAfterRender, UploadAttempted;
     private DialogKind Dialog;
-    private ElementReference DialogElement;
-    private IJSObjectReference? DialogModule;
+    private ElementReference PageElement, DialogElement;
+    private IJSObjectReference? DialogModule, ListModule;
     private DotNetObjectReference<CreatePurchase>? DialogCallback;
     private string SearchText => string.IsNullOrWhiteSpace(Search) ? "all" : Search.Trim();
     private string DialogTitle => Dialog switch { DialogKind.Sale => SelectedSale is null ? "Create sale" : "Edit sale", DialogKind.Status => "Confirm sale status", DialogKind.Lines => "Straight lines", DialogKind.Line => SelectedLine is null ? "Add straight line" : "Edit straight line", DialogKind.Delete => "Confirm deletion", DialogKind.Upload or DialogKind.UploadConfirm => "Upload purchase CSV", _ => "Purchase" };
@@ -67,6 +67,20 @@ public partial class CreatePurchase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender)
+        {
+            try
+            {
+                ListModule = await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/CreateBlend.razor.js");
+                await ListModule.InvokeVoidAsync("initializeList", PageElement);
+            }
+            catch (JSException ex)
+            {
+                Logger.LogError(ex, "Unable to initialize purchase sale details");
+                Error = "Sale detail popups could not be initialized. Reload the page and try again.";
+                StateHasChanged();
+            }
+        }
         if (!OpenAfterRender) return;
         OpenAfterRender = false;
         DialogModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Buyers.razor.js");
@@ -80,6 +94,7 @@ public partial class CreatePurchase
     {
         DialogCallback?.Dispose();
         if (DialogModule is not null) { try { await DialogModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
+        if (ListModule is not null) { try { await ListModule.InvokeVoidAsync("disposeList", PageElement); await ListModule.DisposeAsync(); } catch (JSDisconnectedException) { } }
     }
 
     private async Task<WorkingCompany?> GetCompanyAsync(ClaimsPrincipal user)

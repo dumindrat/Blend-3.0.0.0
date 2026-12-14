@@ -50,7 +50,7 @@ else
         @if (Items.Count == 0) { <div class="empty-state compact-empty"><strong>No contracts found</strong></div> }
         else
         {
-            <div class="table-scroll operation-list-scroll" role="region" aria-label="Buyer contracts list" tabindex="0"><table class="data-table"><thead><tr><th>Contract</th><th>Buyer</th><th>Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+            <div class="table-scroll operation-list-scroll" role="region" aria-label="Buyer contracts list" tabindex="0"><table class="data-table buyer-contract-table"><thead><tr><th>Contract</th><th>Buyer</th><th>Completion</th><th>Status</th><th>Actions</th></tr></thead><tbody>
             @foreach (var item in Items)
             {
                 <tr @key="item.ContractId"><td>@item.ContractName</td><td>@item.BuyerCode @item.BuyerName</td><td>@FormatCompanyDate(item.CompletionDate)</td><td>@item.CloseStatus</td><td class="row-actions">
